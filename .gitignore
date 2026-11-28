@@ -1,0 +1,14 @@
+# simulation outputs
+obj_dir/
+*.vcd
+*.fst
+
+# Vivado
+*.jou
+*.log
+.Xil/
+*.cache/
+*.hw/
+*.runs/
+*.sim/
+*.ip_user_files/

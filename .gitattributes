@@ -1,0 +1,2 @@
+# keep shell scripts LF so they run on Ubuntu even when edited on Windows
+*.sh text eol=lf
