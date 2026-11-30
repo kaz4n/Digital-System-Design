@@ -1,5 +1,5 @@
         // Write your modules here!
-        module circuit(input logic [7:0] tx_data_input, input logic reset, clk, baud, tx_valid, 
+        module uart_tx(input logic [7:0] tx_data_input, input logic reset, clk, baud, tx_valid, 
         output logic tx_data_output, tx_ready);
         
     //ready flag is for the frame generator module, to know when to send new data  

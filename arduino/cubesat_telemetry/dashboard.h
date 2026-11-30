@@ -1,0 +1,267 @@
+// GENERATED from dashboard.html by make_dashboard_h.py - edit the .html, not this file.
+#pragma once
+#include <pgmspace.h>
+const char DASHBOARD_HTML[] PROGMEM = R"==DASH==(<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CubeSat Telemetry</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #182029; --line: #2a3542; --text: #e6edf3; --muted: #8b98a5;
+    --roll: #ff7b72; --pitch: #7ee787; --yaw: #79c0ff; --warn: #f0b72f; --ok: #3fb950; --bad: #f85149;
+    --face: rgba(56, 80, 110, .88); --face-top: rgba(210, 160, 40, .9);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+           padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; margin-right: auto; }
+  .pill { padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--line); }
+  .pill.ok { background: rgba(63,185,80,.2); color: var(--ok); }
+  .pill.bad { background: rgba(248,81,73,.2); color: var(--bad); }
+  .pill.warn { background: rgba(240,183,47,.2); color: var(--warn); }
+  .muted { color: var(--muted); }
+  main { display: grid; gap: 12px; padding: 12px 16px; grid-template-columns: 1fr; max-width: 1200px; margin: 0 auto; }
+  @media (min-width: 900px) { main { grid-template-columns: 1.1fr 1fr; } .wide { grid-column: 1 / -1; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { padding: 4px 6px; text-align: right; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td:first-child, th:first-child { text-align: left; }
+  .big { display: flex; justify-content: space-around; text-align: center; font-variant-numeric: tabular-nums; margin-top: 8px; }
+  .big div b { display: block; font-size: 26px; }
+  .roll { color: var(--roll); } .pitch { color: var(--pitch); } .yaw { color: var(--yaw); }
+
+  /* ---------- 3D cube (pure CSS, no libraries) ---------- */
+  .viewport { height: 280px; perspective: 900px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .camera { transform-style: preserve-3d; transform: rotateX(-22deg) rotateY(-35deg); }
+  .cube { width: 140px; height: 140px; position: relative; transform-style: preserve-3d; }
+  .face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+          border: 2px solid rgba(255,255,255,.35); background: var(--face); font-weight: 700; font-size: 15px;
+          background-image: linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px),
+                            linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px);
+          background-size: 35px 35px; }
+  .f-right  { transform: rotateY(90deg)  translateZ(70px); background-color: rgba(160, 60, 60, .9); }
+  .f-left   { transform: rotateY(-90deg) translateZ(70px); }
+  .f-top    { transform: rotateX(90deg)  translateZ(70px); background-color: var(--face-top); color: #222; }
+  .f-bottom { transform: rotateX(-90deg) translateZ(70px); }
+  .f-front  { transform: translateZ(70px); }
+  .f-back   { transform: rotateY(180deg) translateZ(70px); background-color: rgba(60, 130, 80, .9); }
+  .axisnote { font-size: 12px; text-align: center; }
+
+  canvas { width: 100%; height: 200px; display: block; }
+  .legend span { margin-right: 14px; font-size: 12px; }
+  .bar { position: relative; height: 16px; background: var(--line); border-radius: 8px; overflow: hidden; }
+  .bar i { position: absolute; top: 0; bottom: 0; background: var(--warn); }
+  .bar.center::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+  .row { display: grid; grid-template-columns: 90px 1fr 70px; gap: 10px; align-items: center; margin: 8px 0; }
+  .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .flags { display: flex; flex-wrap: wrap; gap: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CubeSat Telemetry</h1>
+  <span id="conn" class="pill">connecting…</span>
+  <span class="muted"><span id="fps">0</span> frames/s</span>
+  <span class="muted">good <span id="good">0</span> · bad <span id="bad">0</span></span>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Orientation</h2>
+    <div class="viewport"><div class="camera"><div class="cube" id="cube">
+      <div class="face f-front">−Y</div><div class="face f-back">+Y</div>
+      <div class="face f-right">+X</div><div class="face f-left">−X</div>
+      <div class="face f-top">+Z top</div><div class="face f-bottom">−Z</div>
+    </div></div></div>
+    <div class="axisnote muted">red face = +X (roll axis) · gold face = +Z (yaw axis) · green = +Y</div>
+    <div class="big">
+      <div class="roll">roll<b id="roll">–</b></div>
+      <div class="pitch">pitch<b id="pitch">–</b></div>
+      <div class="yaw">yaw<b id="yaw">–</b></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Attitude (degrees)</h2>
+    <table>
+      <tr><th></th><th>fused</th><th>sensor only</th><th>target</th><th>error</th></tr>
+      <tr><td class="roll">roll</td><td id="t-roll"></td><td id="t-accRoll"></td><td id="t-tgtRoll"></td><td id="t-errRoll"></td></tr>
+      <tr><td class="pitch">pitch</td><td id="t-pitch"></td><td id="t-accPitch"></td><td>–</td><td>–</td></tr>
+      <tr><td class="yaw">yaw</td><td id="t-yaw"></td><td id="t-magYaw"></td><td id="t-tgtYaw"></td><td id="t-errYaw"></td></tr>
+    </table>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">
+      sensor only = accelerometer (roll, pitch) and magnetometer (yaw).
+      fused = complementary filter on the FPGA.</p>
+    <h2 style="margin-top:14px">Status</h2>
+    <div class="flags" id="flags"></div>
+  </section>
+
+  <section class="panel wide">
+    <h2>History (last 10 s)</h2>
+    <canvas id="chart"></canvas>
+    <div class="legend"><span class="roll">■ roll</span><span class="pitch">■ pitch</span><span class="yaw">■ yaw</span></div>
+  </section>
+
+  <section class="panel">
+    <h2>Digital sensors (I²C)</h2>
+    <table>
+      <tr><th></th><th>x</th><th>y</th><th>z</th></tr>
+      <tr><td>accel (g)</td><td id="ax"></td><td id="ay"></td><td id="az"></td></tr>
+      <tr><td>gyro (°/s)</td><td id="gx"></td><td id="gy"></td><td id="gz"></td></tr>
+      <tr><td>mag (raw)</td><td id="mx"></td><td id="my"></td><td id="mz"></td></tr>
+    </table>
+    <p style="margin:8px 0 0">MPU6050 temperature: <b id="temp">–</b> °C</p>
+  </section>
+
+  <section class="panel">
+    <h2>Analog sensor (LDR via XADC)</h2>
+    <div class="row"><span>light</span><div class="bar"><i id="lightbar" style="left:0;width:0"></i></div><span id="light">–</span></div>
+    <p class="muted" style="font-size:12px;margin:0 0 12px">0 … 4095 = 0 … 1 V on the XADC input. Higher = brighter.
+      <b id="sun"></b></p>
+    <h2>Reaction wheels</h2>
+    <div class="row"><span>A (yaw)</span><div class="bar center"><i id="barA"></i></div><span id="cmdA">–</span></div>
+    <div class="row"><span>B (roll)</span><div class="bar center"><i id="barB"></i></div><span id="cmdB">–</span></div>
+    <p class="muted" style="font-size:12px;margin:4px 0 0">PWM command −4095 … +4095 · Kp <b id="kp">–</b>/° · Kd <b id="kd">–</b>/(°/s)</p>
+  </section>
+</main>
+
+<script>
+// ------------------------------------------------------------------ settings
+const POLL_MS = 50;                       // ask the ESP32 for data 20x per second
+const HISTORY = 200;                      // points in the chart (10 s)
+const SUN_LEVEL = 3000;                   // light above this = "facing the light"
+// flip a sign here if the 3D cube turns the wrong way compared to the real one
+const SIGN = { roll: 1, pitch: 1, yaw: 1 };
+
+// demo mode: page opened from disk (not from the ESP32), or ...?demo in the address
+const demo = !location.protocol.startsWith('http') || new URLSearchParams(location.search).has('demo');
+const $ = id => document.getElementById(id);
+const hist = { roll: [], pitch: [], yaw: [] };
+
+// ------------------------------------------------------------------ demo data
+let t0 = performance.now();
+function demoFrame() {
+  const t = (performance.now() - t0) / 1000;
+  const roll = 25 * Math.sin(t * 0.7), pitch = 15 * Math.sin(t * 0.45 + 1), yaw = ((t * 20) % 360) - 180;
+  const r = roll * Math.PI / 180, p = pitch * Math.PI / 180, h = yaw * Math.PI / 180;
+  const light = Math.round(2000 + 1800 * Math.sin(t * 0.3));
+  return {
+    ok: true, age: 0, fps: 50, good: Math.round(t * 50), bad: 0,
+    roll, pitch, yaw, accRoll: roll + (Math.random() - .5), accPitch: pitch + (Math.random() - .5),
+    magYaw: yaw + (Math.random() - .5) * 2, tgtRoll: 0, tgtYaw: 0,
+    ax: Math.round(-16384 * Math.sin(p)), ay: Math.round(16384 * Math.cos(p) * Math.sin(r)),
+    az: Math.round(16384 * Math.cos(p) * Math.cos(r)),
+    gx: Math.round(131 * 17.5 * Math.cos(t * 0.7)), gy: Math.round(131 * 6.75 * Math.cos(t * 0.45 + 1)), gz: 131 * 20,
+    mx: Math.round(3000 * Math.cos(h)), my: Math.round(-3000 * Math.sin(h)), mz: 500, temp: 27.4, light,
+    cmdA: Math.max(-4095, Math.min(4095, Math.round(-yaw * 32))), cmdB: Math.round(-roll * 64), count: 0,
+    mpuOk: 1, magOk: 1, cal: 0, enA: 1, enB: 1, invA: 0, invB: 0, kp: 64, kd: 8
+  };
+}
+
+// ------------------------------------------------------------------ drawing
+const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2);
+const wrap = a => ((a + 540) % 360) - 180;
+
+function flag(text, on, kind) {
+  return `<span class="pill ${on ? kind : ''}">${text}</span>`;
+}
+
+function show(d) {
+  $('fps').textContent = d.fps; $('good').textContent = d.good; $('bad').textContent = d.bad;
+  const conn = $('conn');
+  if (demo)               { conn.textContent = 'DEMO DATA'; conn.className = 'pill warn'; }
+  else if (!d.ok)         { conn.textContent = 'ESP32 OK · no FPGA frames'; conn.className = 'pill bad'; }
+  else if (d.age > 500)   { conn.textContent = `FPGA silent ${(d.age / 1000).toFixed(1)} s`; conn.className = 'pill bad'; }
+  else                    { conn.textContent = 'LIVE'; conn.className = 'pill ok'; }
+  if (!d.ok) return;
+
+  // cube: body rotation Rz(yaw) Ry(pitch) Rx(roll) mapped to CSS axes
+  $('cube').style.transform =
+    `rotateY(${SIGN.yaw * d.yaw}deg) rotateZ(${SIGN.pitch * d.pitch}deg) rotateX(${-SIGN.roll * d.roll}deg)`;
+
+  $('roll').textContent = f1(d.roll) + '°'; $('pitch').textContent = f1(d.pitch) + '°'; $('yaw').textContent = f1(d.yaw) + '°';
+  $('t-roll').textContent = f2(d.roll); $('t-pitch').textContent = f2(d.pitch); $('t-yaw').textContent = f2(d.yaw);
+  $('t-accRoll').textContent = f2(d.accRoll); $('t-accPitch').textContent = f2(d.accPitch);
+  $('t-magYaw').textContent = d.magOk ? f2(d.magYaw) : 'no mag';
+  $('t-tgtRoll').textContent = f2(d.tgtRoll); $('t-tgtYaw').textContent = f2(d.tgtYaw);
+  $('t-errRoll').textContent = f2(wrap(d.tgtRoll - d.roll)); $('t-errYaw').textContent = f2(wrap(d.tgtYaw - d.yaw));
+
+  for (const k of ['ax', 'ay', 'az']) $(k).textContent = (d[k] / 16384).toFixed(3);
+  for (const k of ['gx', 'gy', 'gz']) $(k).textContent = (d[k] / 131).toFixed(1);
+  for (const k of ['mx', 'my', 'mz']) $(k).textContent = d[k];
+  $('temp').textContent = d.temp.toFixed(1);
+
+  $('light').textContent = d.light;
+  $('lightbar').style.width = (100 * d.light / 4095) + '%';
+  $('sun').textContent = d.light > SUN_LEVEL ? '☀ facing the light' : '';
+
+  for (const [k, bar] of [['cmdA', 'barA'], ['cmdB', 'barB']]) {
+    const v = d[k], pct = 50 * Math.abs(v) / 4095;
+    $(k).textContent = v;
+    $(bar).style.left = (v >= 0 ? 50 : 50 - pct) + '%';
+    $(bar).style.width = pct + '%';
+  }
+  $('kp').textContent = d.kp; $('kd').textContent = d.kd;
+
+  $('flags').innerHTML =
+    flag('MPU6050', d.mpuOk, 'ok') + flag('magnetometer', d.magOk, 'ok') +
+    flag(d.cal ? 'calibrating gyro…' : 'gyro calibrated', !d.cal, 'ok') +
+    flag('wheel A ' + (d.enA ? 'on' : 'off'), d.enA, 'warn') +
+    flag('wheel B ' + (d.enB ? 'on' : 'off'), d.enB, 'warn') +
+    (d.invA ? flag('A inverted', 1, '') : '') + (d.invB ? flag('B inverted', 1, '') : '');
+
+  for (const k of ['roll', 'pitch', 'yaw']) { hist[k].push(d[k]); if (hist[k].length > HISTORY) hist[k].shift(); }
+  drawChart();
+}
+
+function drawChart() {
+  const c = $('chart'), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const y = v => h / 2 - (v / 180) * (h / 2 - 6);
+  g.strokeStyle = css.getPropertyValue('--line'); g.lineWidth = 1;
+  g.fillStyle = css.getPropertyValue('--muted'); g.font = '11px system-ui';
+  for (const v of [-180, -90, 0, 90, 180]) {
+    g.beginPath(); g.moveTo(32, y(v)); g.lineTo(w, y(v)); g.stroke();
+    g.fillText(v + '°', 0, y(v) + 4);
+  }
+  for (const k of ['roll', 'pitch', 'yaw']) {
+    const pts = hist[k];
+    g.strokeStyle = css.getPropertyValue('--' + k); g.lineWidth = 2; g.beginPath();
+    pts.forEach((v, i) => {
+      const x = 32 + (w - 32) * i / (HISTORY - 1);
+      // don't draw a vertical line when yaw wraps from +180 to -180
+      if (i === 0 || Math.abs(v - pts[i - 1]) > 180) g.moveTo(x, y(v)); else g.lineTo(x, y(v));
+    });
+    g.stroke();
+  }
+}
+
+// ------------------------------------------------------------------ polling
+async function poll() {
+  try {
+    if (demo) show(demoFrame());
+    else {
+      const r = await fetch('/data', { cache: 'no-store' });
+      show(await r.json());
+    }
+  } catch (e) {
+    $('conn').textContent = 'ESP32 not reachable'; $('conn').className = 'pill bad';
+  }
+  setTimeout(poll, POLL_MS);
+}
+poll();
+</script>
+</body>
+</html>
+)==DASH==";

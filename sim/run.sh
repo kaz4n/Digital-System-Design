@@ -1,0 +1,46 @@
+#!/bin/bash
+# ============================================================================
+# Run testbenches with Verilator (Ubuntu / WSL).
+#   bash sim/run.sh uart        # one test
+#   bash sim/run.sh all         # every test
+# Builds go to sim/build/<test>/ (Verilator's make cannot build inside folders
+# whose names contain spaces, like "UART Controller").
+# Waveforms: sim/build/<test>/<tb>.vcd  ->  gtkwave
+# ============================================================================
+set -e
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SIM="$ROOT/sim"
+FX="$ROOT/fixed point"
+UART="$ROOT/UART Controller"
+
+FX_FILES=("$FX/fixed_point_converter.sv" "$FX/fp_mult.sv")
+UART_FILES=("$UART/uart_transmitter.sv" "$UART/UART_TX.sv" "$UART/UART_BAUD_GENERATOR_Simple.sv")
+I2C_FILES=("$ROOT/I2C/i2c_master.sv" "$ROOT/I2C/sensor_reader.sv")
+ATT_FILES=("$ROOT/Attitude/cordic_atan2.sv" "$ROOT/Attitude/attitude_filter.sv")
+MOTOR_FILES=("$ROOT/Motor/attitude_controller.sv" "$ROOT/Motor/motor_pwm.sv")
+TOP_FILES=("$ROOT/XADC/light_sensor.sv" "$ROOT/Telemetry/telemetry_framer.sv" "$ROOT/top/cubesat_core.sv")
+
+run_test() {
+  local name="$1"; shift
+  local top="$1"; shift
+  local dir="$SIM/build/$name"
+  echo "================================================ $name"
+  rm -rf "$dir"; mkdir -p "$dir"
+  verilator --binary --timing ${TRACE:---trace} -Wno-fatal -Wno-lint -Wno-style \
+    --Mdir "$dir/obj" --top-module "$top" "$@" > "$dir/build.log" 2>&1 \
+    || { tail -30 "$dir/build.log"; echo "BUILD FAILED: $name"; return 1; }
+  (cd "$dir" && ./obj/V"$top") | grep -vE "^- (S i m|Verilator:|.*finish)"
+}
+
+case "${1:-all}" in
+  uart)     run_test uart     tb_uart_transmitter "$SIM/tb_uart_transmitter.sv" "${UART_FILES[@]}" ;;
+  sensor)   run_test sensor   tb_sensor_reader    "$SIM/tb_sensor_reader.sv" "$SIM/i2c_slave_model.sv" "${I2C_FILES[@]}" ;;
+  cordic)   run_test cordic   tb_cordic           "$SIM/tb_cordic.sv" "$ROOT/Attitude/cordic_atan2.sv" ;;
+  attitude) run_test attitude tb_attitude         "$SIM/tb_attitude.sv" "${ATT_FILES[@]}" "${FX_FILES[@]}" ;;
+  motor)    run_test motor    tb_motor            "$SIM/tb_motor.sv" "${MOTOR_FILES[@]}" "${FX_FILES[@]}" ;;
+  framer)   run_test framer   tb_framer           "$SIM/tb_framer.sv" "$ROOT/Telemetry/telemetry_framer.sv" "${UART_FILES[@]}" ;;
+  top)      TRACE=" " run_test top      tb_top              "$SIM/tb_top.sv" "$SIM/i2c_slave_model.sv" "${TOP_FILES[@]}" \
+                              "${I2C_FILES[@]}" "${ATT_FILES[@]}" "${MOTOR_FILES[@]}" "${UART_FILES[@]}" "${FX_FILES[@]}" ;;
+  all)      for t in uart sensor cordic attitude motor framer top; do bash "$0" "$t"; done ;;
+  *)        echo "unknown test '$1' (uart sensor cordic attitude motor framer top all)"; exit 1 ;;
+esac

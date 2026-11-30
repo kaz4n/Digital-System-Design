@@ -1,0 +1,107 @@
+# Hardware: wiring and bring-up
+
+All logic levels are **3.3 V**: Nexys A7 Pmods, MPU6050/magnetometer breakouts and the Arduino Nano ESP32 connect directly. **Connect all the GNDs together.**
+
+## Pmod JA: communication
+
+Pmod pin numbering (looking at the connector): top row `1 2 3 4 GND 3V3`, bottom row `7 8 9 10 GND 3V3`.
+
+| JA pin | FPGA pin | Signal | Goes to |
+|---|---|---|---|
+| 1 | C17 | UART TX | Arduino Nano ESP32 **D0** (RX0) |
+| 2 | D18 | I2C SCL | MPU6050 SCL **and** magnetometer SCL |
+| 3 | E18 | I2C SDA | MPU6050 SDA **and** magnetometer SDA |
+| 5 | GND | GND | sensors GND, Arduino GND |
+| 6 | 3V3 | 3.3 V | sensors VCC (both breakouts accept 3.3 V) |
+
+- Both sensors share the same two I2C wires (it's a bus: MPU6050 is address 0x68, QMC5883L 0x0D, HMC5883L 0x1E).
+- The breakout boards already have 4.7–10 kΩ pull-up resistors on SCL/SDA. If yours doesn't, add 4.7 kΩ from each line to 3.3 V.
+- MPU6050 **AD0 pin → GND** (or leave it open, most boards pull it down) → address 0x68.
+- **Magnetometer chip:** read the markings on the little chip. "DA 5883" / "QMC5883L" → `MAG_TYPE = 0` (default). "L883" / "HMC5883L" → set `MAG_TYPE = 1` in [top/top_cubesat.sv](../top/top_cubesat.sv).
+- Mount the magnetometer with **its X/Y axes pointing the same way as the MPU6050's X/Y** (the arrows printed on the boards). Keep it a few cm away from the motors: their magnets disturb it.
+
+## Pmod JB: motor driver
+
+| JB pin | FPGA pin | Signal | TB6612FNG | L298N |
+|---|---|---|---|---|
+| 1 | D14 | wheel A PWM | PWMA | ENA (remove the ENA jumper) |
+| 2 | F16 | wheel A dir 1 | AIN1 | IN1 |
+| 3 | G16 | wheel A dir 2 | AIN2 | IN2 |
+| 4 | H14 | standby (always 1) | STBY | – |
+| 7 | E16 | wheel B PWM | PWMB | ENB (remove the ENB jumper) |
+| 8 | F13 | wheel B dir 1 | BIN1 | IN3 |
+| 9 | G13 | wheel B dir 2 | BIN2 | IN4 |
+| 5/11 | GND | GND | GND | GND |
+
+- Power the motors from a **separate supply** (battery) into the driver's motor input (VM / 12V terminal), never from the Nexys board. Grounds still connected together.
+- The TB6612 logic supply VCC = 3.3 V (Pmod pin 6). The L298N needs 5 V logic supply but accepts 3.3 V inputs.
+- **Wheel A** controls **yaw** (spin about the vertical z axis); its axle should be parallel to the MPU6050's Z axis. **Wheel B** controls **roll** (about X); axle parallel to the MPU6050's X axis.
+
+## JXADC: light sensor (LDR)
+
+The XADC input on the Nexys A7 only accepts **0 – 1 V**. A plain LDR + resistor divider from 3.3 V goes over 1 V, so use three parts:
+
+```
+3.3V ──[ 27 kΩ ]──[ LDR ]──┬──[ 10 kΩ ]── GND
+                           │
+                           └──► JXADC pin 1 (XA1_P, FPGA A13)
+                                JXADC pin 7 (XA1_N, FPGA A14) ──► GND
+```
+
+V = 3.3 × 10k / (37k + R_LDR). The LDR's resistance **drops** as light increases, so more light gives a higher voltage:
+
+| Light | R_LDR | Volts | `light` reading |
+|---|---|---|---|
+| (LDR shorted) | 0 | 0.89 V | ~3650 (maximum possible) |
+| bright / torch | 1 kΩ | 0.87 V | ~3550 |
+| room | 10 kΩ | 0.70 V | ~2870 |
+| dark | 100 kΩ | 0.24 V | ~990 |
+
+(Exact values depend on your LDR. Measure it with a multimeter in bright and dark light. If your readings bunch up at one end, change the 10 kΩ.)
+
+## Arduino Nano ESP32
+
+| Nano pin | Connect to |
+|---|---|
+| D0 (RX0) | JA pin 1 (UART TX from FPGA) |
+| GND | JA GND |
+| USB-C | laptop (power + Serial Monitor) |
+
+## Board controls
+
+| Control | Function |
+|---|---|
+| CPU RESET (red) | reset everything; gyro calibration starts again |
+| **BTNU** | recalibrate gyro: keep the cube still for ~1.3 s (LED3 on while calibrating) |
+| **BTNC** | "hold this attitude": target = current yaw and roll |
+| SW0 / SW1 | enable wheel A (yaw) / wheel B (roll) |
+| SW2 / SW3 | invert wheel A / wheel B direction |
+| SW7..SW4 | Kp = value × 16 PWM counts per degree (e.g. 0100 → 64) |
+| SW11..SW8 | Kd = value × 4 PWM counts per °/s (e.g. 0010 → 8) |
+
+| LED | Meaning |
+|---|---|
+| LED0 | heartbeat (design is running) |
+| LED1 | MPU6050 OK |
+| LED2 | magnetometer OK |
+| LED3 | calibrating gyro |
+| LED4 / LED5 | wheel A / wheel B is being driven |
+| LED15..LED8 | light level bar |
+
+## Bring-up order (do it one piece at a time)
+
+1. **UART link:** build `step1` (see [step1_uart_link.md](step1_uart_link.md)) and check the counting bytes on the Arduino.
+2. **Sensors:** build the full design (`vivado -mode batch -source vivado/build.tcl`). With only the sensors wired, LED1/LED2 should light. Then upload `arduino/cubesat_telemetry` and open the dashboard. Tilt the cube: roll/pitch must follow, and "sensor only" and "fused" should agree when it's still.
+3. **Axes check:** tilt the right side (+X face) **down**. Pitch changes, and roll should stay near 0. Tip the +Y side down: roll changes. Turn the cube counter-clockwise seen from above: yaw goes **up**. If the 3D cube on the page turns the wrong way, flip the sign in `SIGN` at the top of the dashboard's script.
+4. **Light:** cover the LDR, then shine a torch on it. The bar should move. If it stays at 0, check the wiring to JXADC pin 1/7.
+5. **Motors, one wheel at a time,** with the cube hanging from a string or sitting on a turntable:
+   - SW7..4 = `0010` (Kp = 32), SW11..8 = `0000` (Kd = 0). Press BTNC to set the target, then turn on SW0.
+   - Rotate the cube by hand: the wheel should spin so that the cube is pushed **back**. If it pushes the cube further away, turn SW2 on (invert).
+   - Increase Kp until it returns quickly. Then add Kd (start with `0001`) until it stops swinging back and forth.
+   - Repeat with wheel B (SW1, SW3).
+
+## Tuning notes
+
+- A DC motor driven with a voltage mostly sets the wheel's **speed**. The cube only feels a torque while the wheel speeds up or slows down. That's why a pure P controller makes it swing: the D term (gyro rate) adds the damping.
+- If the wheel saturates (cmd stuck at ±4095), the wheel has reached top speed and can't push any more. Lower Kp, or start closer to the target.
+- The magnetometer yaw assumes the cube is roughly level. Strong tilts or nearby motors/steel make yaw jump. Without a magnetometer, yaw drifts slowly (gyro only).

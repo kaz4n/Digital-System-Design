@@ -1,0 +1,89 @@
+# FPGA CubeSat Attitude Demo
+
+A small CubeSat demo on a **Nexys A7** FPGA:
+- reads an **MPU6050** IMU and a **magnetometer** over I²C
+- reads a **light sensor (LDR)** with the FPGA's built-in ADC (XADC)
+- estimates **roll / pitch / yaw** with a fixed-point complementary filter
+- drives **two reaction wheels** with a PD controller, to hold an orientation
+- streams everything over UART to an **Arduino Nano ESP32**, which serves a live **web dashboard** over Wi-Fi
+
+```
+ MPU6050 ─┐ I2C                                                     UART 115200          Wi-Fi
+ QMC5883 ─┴──► ┌──────────── Nexys A7 (Artix-7) ────────────┐ ───────────────► Nano ESP32 ─────► browser
+ LDR ─────────►│ sensors → CORDIC + complementary filter    │                   (web server)       (3D cube,
+               │        → PD controller → PWM ──────────────┼──► H-bridge ──► 2 reaction wheels    charts)
+               └─────────────────────────────────────────────┘
+```
+
+## Folders
+
+| Folder | Contents |
+|---|---|
+| `fixed point/` | fixed-point converter, multiplier, add/sub, shift (used by the filter and controller) |
+| `UART Controller/` | baud generator, UART transmitter, `uart_transmitter` wrapper |
+| `I2C/` | `i2c_master` (byte level), `sensor_reader` (MPU6050 + magnetometer) |
+| `XADC/` | `light_sensor`: LDR through the XADC |
+| `Attitude/` | `cordic_atan2`, `attitude_filter` (complementary filter) |
+| `Motor/` | `attitude_controller` (PD), `motor_pwm` |
+| `Telemetry/` | `telemetry_framer` (frame format in [docs/telemetry_frame.md](docs/telemetry_frame.md)) |
+| `top/` | `top_cubesat` + `cubesat_core` (full design), `top_step1` (UART link test) |
+| `constraints/` | Nexys A7 pin files |
+| `sim/` | testbenches, I2C device model, `run.sh`, `synth_check.sh` |
+| `vivado/` | `build.tcl`: command-line bitstream build |
+| `arduino/` | `cubesat_telemetry` (bridge + dashboard), `step1_uart_rx` (link test) |
+| `docs/` | [how it works](docs/how_it_works.md), [hardware & wiring](docs/hardware.md), [step 1](docs/step1_uart_link.md), [frame format](docs/telemetry_frame.md) |
+
+## Quick start
+
+**1. Simulate (Ubuntu or WSL, needs Verilator ≥ 5):**
+```bash
+bash sim/run.sh all        # 7 testbenches, each prints PASS/FAIL
+bash sim/run.sh top        # just the whole-system test (~1 min)
+bash sim/synth_check.sh    # optional: Yosys synthesis + resource count
+```
+
+**2. Build the bitstream (Vivado):**
+```bash
+vivado -mode batch -source vivado/build.tcl                     # Nexys A7-100T
+vivado -mode batch -source vivado/build.tcl -tclargs cubesat xc7a50ticsg324-1L   # -50T
+```
+Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesat.bit`.
+
+**3. Wire it up:** see [docs/hardware.md](docs/hardware.md). In short:
+- JA1 → ESP32 D0
+- JA2/JA3 → I²C SCL/SDA
+- JB → motor driver
+- JXADC1 → LDR divider (**max 1 V!**)
+
+**4. ESP32:**
+- Open `arduino/cubesat_telemetry/cubesat_telemetry.ino` in the Arduino IDE, board "Arduino Nano ESP32", and upload.
+- Join the Wi-Fi **CubeSat-FPGA** (password `cubesat123`) and open **http://192.168.4.1**.
+- Or put your own network in `WIFI_SSID` / `WIFI_PASS`; the IP is printed on Serial Monitor.
+
+**Dashboard without hardware:** open `arduino/cubesat_telemetry/dashboard.html` straight from disk and it runs on demo data. After editing it, run `python3 make_dashboard_h.py` to regenerate `dashboard.h`.
+
+## Board controls
+
+| | |
+|---|---|
+| BTNU | recalibrate gyro (hold the cube still ~1.3 s) |
+| BTNC | hold current attitude (sets the target) |
+| SW0 / SW1 | wheel A (yaw) / wheel B (roll) on |
+| SW2 / SW3 | invert wheel A / B |
+| SW7..4 | Kp (×16 per degree) |
+| SW11..8 | Kd (×4 per °/s) |
+| LED0 heartbeat · LED1 MPU ok · LED2 mag ok · LED3 calibrating · LED4/5 wheels · LED15..8 light | |
+
+## What has been verified and what hasn't
+
+| | Status |
+|---|---|
+| Every FPGA block | self-checking testbench, PASS (Verilator 5.048) |
+| Whole FPGA design | system test: I²C device models → filter → controller → UART frames decoded and checked |
+| Your fixed-point modules | checked against real arithmetic in every configuration the design uses (2000 random vectors each) |
+| Synthesis | Yosys `synth_xilinx` for Artix-7: ~3.1k LUT, 1.6k FF, 12 DSP, 1 XADC (~5 % of the A7-100T) |
+| ESP32 sketch | frame parser + JSON tested on the PC with stand-in headers; **not yet compiled with the real ESP32 core** |
+| Dashboard | demo mode checked in a browser, including the 3D cube's rotation directions |
+| **Not yet done** | Vivado build, anything on real hardware, motor gains (need tuning on the real cube) |
+
+Defaults assumed (easy to change): **QMC5883L** magnetometer (`MAG_TYPE`), a **TB6612FNG or L298N** motor driver, wheel A = yaw axis, wheel B = roll axis.

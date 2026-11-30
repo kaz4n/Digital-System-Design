@@ -12,3 +12,7 @@ obj_dir/
 *.runs/
 *.sim/
 *.ip_user_files/
+
+# Vivado builds
+vivado/build_*/
+sim/build/
