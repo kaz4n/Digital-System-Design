@@ -4,14 +4,18 @@
 // Board  : Arduino Nano ESP32   (Arduino IDE board: "Arduino Nano ESP32")
 // Libs   : none (only WiFi + WebServer that come with the ESP32 core)
 // Wiring : FPGA Pmod JA1 -> Nano D0 (RX0),  FPGA GND -> Nano GND
-//          Motor driver (TB6612FNG names, L298N in brackets):
-//            D2 -> PWMA (ENA)   D3 -> AIN1 (IN1)   D4 -> AIN2 (IN2)   D5 -> STBY
-//            D6 -> PWMB (ENB)   D7 -> BIN1 (IN3)   D8 -> BIN2 (IN4)
+//          Motor driver L9110S (dual H-bridge module):
+//            D2 -> A-IA   D3 -> A-IB     (motor A = wheel A, yaw)
+//            D4 -> B-IA   D5 -> B-IB     (motor B = wheel B, roll)
 //
 // Motors:
 //   The FPGA computes the wheel commands (PD controller, fixed point) and sends
 //   them in every frame: cmd_a / cmd_b = -4095 .. +4095, plus "wheel enabled"
 //   bits in the status word. This sketch only turns them into PWM + direction.
+//   The L9110 has no separate enable/PWM pin, just two inputs per motor:
+//     IA = PWM, IB = 0  -> forward          IA = 0, IB = PWM -> backward
+//     IA = 0,   IB = 0  -> coast (stop)
+//   so all four inputs are PWM outputs.
 //   Safety: if no good frame arrives for MOTOR_TIMEOUT_MS, both motors stop.
 //
 // Wi-Fi:
@@ -40,8 +44,8 @@ const char *AP_PASS   = "cubesat123";    // at least 8 characters
 const uint32_t FPGA_BAUD = 115200;
 
 // motor driver pins and PWM
-const int PIN_PWMA = D2, PIN_AIN1 = D3, PIN_AIN2 = D4, PIN_STBY = D5;
-const int PIN_PWMB = D6, PIN_BIN1 = D7, PIN_BIN2 = D8;
+const int PIN_A_IA = D2, PIN_A_IB = D3;    // L9110 motor A inputs
+const int PIN_B_IA = D4, PIN_B_IB = D5;    // L9110 motor B inputs
 const uint32_t PWM_HZ   = 20000;   // 20 kHz: above hearing, no motor whine
 const int      PWM_BITS = 10;      // duty 0..1023 (cmd 0..4095 is divided by 4)
 const uint32_t MOTOR_TIMEOUT_MS = 200;
@@ -107,24 +111,23 @@ void pwmWrite(int pin, int channel, uint32_t duty) { ledcWrite(channel, duty); }
 
 bool motorsOn = false;    // shown on the dashboard
 
-// One wheel: cmd > 0 -> IN1 = 1, IN2 = 0 ("forward"); cmd < 0 -> the other way;
-// cmd = 0 or disabled -> both low (motor coasts).
-void driveWheel(int pwmPin, int channel, int in1, int in2, int16_t cmd, bool enabled) {
+// One wheel: cmd > 0 -> PWM on IA ("forward"); cmd < 0 -> PWM on IB;
+// cmd = 0 or disabled -> both inputs low (motor coasts).
+void driveWheel(int ia, int chA, int ib, int chB, int16_t cmd, bool enabled) {
   if (!enabled) cmd = 0;
   int mag = cmd < 0 ? -cmd : cmd;
   if (mag > 4095) mag = 4095;
-  digitalWrite(in1, cmd > 0 ? HIGH : LOW);
-  digitalWrite(in2, cmd < 0 ? HIGH : LOW);
-  pwmWrite(pwmPin, channel, (uint32_t)mag >> (12 - PWM_BITS));
+  uint32_t duty = (uint32_t)mag >> (12 - PWM_BITS);
+  pwmWrite(ia, chA, cmd > 0 ? duty : 0);
+  pwmWrite(ib, chB, cmd < 0 ? duty : 0);
 }
 
 void motorsSetup() {
-  int outs[] = {PIN_AIN1, PIN_AIN2, PIN_STBY, PIN_BIN1, PIN_BIN2};
-  for (int p : outs) { pinMode(p, OUTPUT); digitalWrite(p, LOW); }
-  pwmSetup(PIN_PWMA, 0);
-  pwmSetup(PIN_PWMB, 1);
-  pwmWrite(PIN_PWMA, 0, 0);
-  pwmWrite(PIN_PWMB, 1, 0);
+  int pins[] = {PIN_A_IA, PIN_A_IB, PIN_B_IA, PIN_B_IB};
+  for (int ch = 0; ch < 4; ch++) {
+    pwmSetup(pins[ch], ch);
+    pwmWrite(pins[ch], ch, 0);           // all inputs low = motors off
+  }
 }
 
 // Called after every good frame, and from loop() to catch a silent FPGA.
@@ -134,9 +137,8 @@ void motorsUpdate() {
   bool enA = fresh && ((st >> 3) & 1);     // status bit 3: wheel A enabled (SW0, sensors ok)
   bool enB = fresh && ((st >> 4) & 1);     // status bit 4: wheel B enabled (SW1, sensors ok)
   motorsOn = enA || enB;
-  digitalWrite(PIN_STBY, motorsOn ? HIGH : LOW);   // TB6612: LOW = driver off
-  driveWheel(PIN_PWMA, 0, PIN_AIN1, PIN_AIN2, words[W_CMD_A], enA);
-  driveWheel(PIN_PWMB, 1, PIN_BIN1, PIN_BIN2, words[W_CMD_B], enB);
+  driveWheel(PIN_A_IA, 0, PIN_A_IB, 1, words[W_CMD_A], enA);
+  driveWheel(PIN_B_IA, 2, PIN_B_IB, 3, words[W_CMD_B], enB);
 }
 
 // ---------------------------------------------------------------- web

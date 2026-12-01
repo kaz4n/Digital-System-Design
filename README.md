@@ -54,7 +54,7 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 **3. Wire it up:** see [docs/hardware.md](docs/hardware.md). In short:
 - JA1 → ESP32 D0
 - JA2/JA3 → I²C SCL/SDA
-- Nano ESP32 D2…D8 → motor driver
+- Nano ESP32 D2…D5 → L9110S motor driver
 - JXADC1 → LDR divider (**max 1 V!**)
 
 **4. ESP32:**
@@ -88,4 +88,4 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 | Dashboard | demo mode checked in a browser, including the 3D cube's rotation directions |
 | **Not yet done** | Vivado build, anything on real hardware, motor gains (need tuning on the real cube) |
 
-Defaults assumed (easy to change): **QMC5883L** magnetometer (`MAG_TYPE`), a **TB6612FNG or L298N** motor driver on the ESP32, wheel A = yaw axis, wheel B = roll axis.
+Defaults assumed (easy to change): **QMC5883L** magnetometer (`MAG_TYPE`), an **L9110S** motor driver on the ESP32, wheel A = yaw axis, wheel B = roll axis.

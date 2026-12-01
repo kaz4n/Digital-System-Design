@@ -86,7 +86,7 @@ cmd = Kp·err − Kd·rate     (limited to ±4095)
 
 Both multiplications use your `fp_mult` with saturation. Gains come from switches, so you can tune without rebuilding.
 
-**The motors hang off the ESP32, not the FPGA.** `cmd_a` / `cmd_b` (and the "wheel enabled" status bits) go out in every telemetry frame, 50 times a second. The ESP32 sets a 20 kHz PWM duty of |cmd| / 4 and uses the sign of cmd for IN1/IN2 (the direction). If no good frame arrives for 200 ms it stops both wheels, so unplugging or reprogramming the FPGA can't leave a wheel running. 50 Hz is plenty for a reaction wheel: the wheel and the cube react far slower than 20 ms.
+**The motors hang off the ESP32, not the FPGA.** `cmd_a` / `cmd_b` (and the "wheel enabled" status bits) go out in every telemetry frame, 50 times a second. The motor driver is an L9110S, which has two inputs per motor and no enable pin. The ESP32 puts a 20 kHz PWM with duty |cmd| / 4 on input IA when cmd > 0, or on IB when cmd < 0, and holds the other input low. If no good frame arrives for 200 ms it stops both wheels, so unplugging or reprogramming the FPGA can't leave a wheel running. 50 Hz is plenty for a reaction wheel: the wheel and the cube react far slower than 20 ms.
 
 ## 7. `light_sensor`: XADC
 The Artix-7 has a 12-bit, 1 MSPS ADC built in. It is instantiated directly (no Vivado wizard needed) in **single channel, continuous** mode on auxiliary input 3. Every time a conversion finishes (`EOC`), its result register (DRP address 0x13) is read. A small filter `avg += (new − avg)/16` smooths the reading. In Verilator simulation, a ramp replaces the XADC.

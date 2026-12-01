@@ -4,7 +4,7 @@ Paste everything below the line into Claude Code (or another coding agent) on th
 
 ---
 
-You are continuing work on an FPGA CubeSat attitude demo in this repository. Only the sensors are wired to the FPGA. The FPGA computes the reaction-wheel commands and sends them in the telemetry; the **motor driver is wired to the Arduino Nano ESP32**, which turns the commands into PWM. The design was written and simulated on Windows/WSL. Your job on this Ubuntu machine is to take it **end to end**: simulate, build the bitstream, program the Nexys A7, flash the Arduino Nano ESP32, and bring the hardware up one piece at a time, debugging whatever breaks. Then commit and push the fixes.
+You are continuing work on an FPGA CubeSat attitude demo in this repository. Only the sensors are wired to the FPGA. The FPGA computes the reaction-wheel commands and sends them in the telemetry; the **L9110S motor driver is wired to the Arduino Nano ESP32**, which turns the commands into PWM. The design was written and simulated on Windows/WSL. Your job on this Ubuntu machine is to take it **end to end**: simulate, build the bitstream, program the Nexys A7, flash the Arduino Nano ESP32, and bring the hardware up one piece at a time, debugging whatever breaks. Then commit and push the fixes.
 
 ## Rules
 - **Git:** never add Claude (or any AI) as an author or co-author. No `Co-Authored-By:` line, no "Generated with" line, in commits or PRs. Commit as the configured git user only.
@@ -111,7 +111,7 @@ Fix any compile errors with the real core (the PC test used stub headers, so API
 Check: the page shows live values matching `telemetry_dump.py`, the 3D cube follows the real cube, and good/bad frame counters on the page show no bad frames. `curl http://<ip>/data` returns the JSON.
 
 ## Phase 6: motors (one wheel at a time)
-The motor driver is on the ESP32: D2 PWMA, D3 AIN1, D4 AIN2, D5 STBY, D6 PWMB, D7 BIN1, D8 BIN2 (`arduino/cubesat_telemetry`). Follow `docs/hardware.md` step 5 and the tuning notes. Check the PWM/direction pins first with the motor battery **disconnected** (a multimeter or LED on D2/D3/D4; with SW0 on, tilting the cube must change the duty and swap AIN1/AIN2; pulling the UART wire must stop everything within 200 ms). Only then connect the battery. Start with Kp small (SW7..4 = 0010) and Kd = 0, flip SW2/SW3 if the wheel pushes the wrong way, then raise Kp and add Kd. Write the gains that work into `docs/hardware.md`.
+The motor driver is an **L9110S** on the ESP32: D2 A-IA, D3 A-IB (wheel A), D4 B-IA, D5 B-IB (wheel B); its VCC is the motor battery (`arduino/cubesat_telemetry`). Follow `docs/hardware.md` step 5 and the tuning notes. Check the inputs first with the motor battery **disconnected** (an LED + 1 kΩ on D2 and D3; with SW0 on, PWM must move from D2 to D3 when the cube crosses the target; pulling the UART wire must stop everything within 200 ms). Only then connect the battery. Start with Kp small (SW7..4 = 0010) and Kd = 0, flip SW2/SW3 if the wheel pushes the wrong way, then raise Kp and add Kd. Write the gains that work into `docs/hardware.md`.
 
 ## Debugging approach
 - Reproduce on hardware → find the smallest block that explains it → reproduce it in that block's testbench if you can → fix → `sim/run.sh all` → rebuild → re-test on the board.
