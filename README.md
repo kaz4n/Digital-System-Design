@@ -31,7 +31,7 @@ A small CubeSat demo on a **Nexys A7** FPGA:
 | `sim/` | testbenches, I2C device model, `run.sh`, `synth_check.sh` |
 | `vivado/` | `build.tcl`: command-line bitstream build |
 | `arduino/` | `cubesat_telemetry` (bridge + dashboard), `step1_uart_rx` (link test) |
-| `docs/` | [how it works](docs/how_it_works.md), [hardware & wiring](docs/hardware.md), [step 1](docs/step1_uart_link.md), [frame format](docs/telemetry_frame.md) |
+| `docs/` | [how it works](docs/how_it_works.md), [hardware & wiring](docs/hardware.md), [step 1](docs/step1_uart_link.md), [frame format](docs/telemetry_frame.md), [Linux hand-off prompt](docs/linux_handoff_prompt.md) |
 
 ## Quick start
 
