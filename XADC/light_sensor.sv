@@ -2,21 +2,22 @@
 // light_sensor: reads the LDR voltage divider with the FPGA's built-in ADC (XADC).
 //
 // Wiring (Nexys A7 Pmod JXADC):
-//   JXADC pin 1 = XA1_P (A13) = VAUXP[3]  <- LDR divider output (0 .. 1.0 V MAX!)
+//   JXADC pin 1 = XA1_P (A13) = VAUXP[3]  <- LDR divider output (measures 0 .. 1.0 V)
 //   JXADC pin 7 = XA1_N (A14) = VAUXN[3]  <- GND
 //
-// The XADC input range is only 0 - 1 V, so the divider must never go above 1 V:
+// The XADC measures 0 - 1 V; above 1 V it reads 4095. The pins are on a 3.3 V
+// bank, so up to 3.3 V is safe (never 5 V). Divider used:
 //
-//     3.3V --[ 27k ]--[ LDR ]--+--[ 10k ]-- GND
+//     3.3V --[ 15k ]--[ LDR ]--+--[ 10k ]-- GND
 //                              |
 //                              +--> XA1_P      (XA1_N -> GND)
 //
-//   Vout = 3.3 * 10k / (37k + R_ldr)
+//   Vout = 3.3 * 10k / (25k + R_ldr)
 //   LDR resistance DROPS with more light, so brighter = higher voltage:
-//     R_ldr = 0 (never)  -> 0.89 V   (max, safely below 1 V)
-//     R_ldr = 1k bright  -> 0.87 V
-//     R_ldr = 10k room   -> 0.70 V
-//     R_ldr = 100k dark  -> 0.24 V
+//     R_ldr = 0 (never)  -> 1.32 V   (max: clipped to 4095, safe for the pin)
+//     R_ldr = 1k bright  -> 1.27 V   (clipped to 4095)
+//     R_ldr = 10k room   -> 0.94 V
+//     R_ldr = 100k dark  -> 0.26 V
 //
 // How the XADC is used (simplest mode, no Vivado wizard needed):
 //   - INIT_40: channel = VAUX3, continuous conversion, unipolar

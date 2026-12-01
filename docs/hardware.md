@@ -51,25 +51,27 @@ Motor A's two wires go to the module's motor A screw terminal, motor B's to moto
 
 ## JXADC: light sensor (LDR)
 
-The XADC input on the Nexys A7 only accepts **0 – 1 V**. A plain LDR + resistor divider from 3.3 V goes over 1 V, so use three parts:
+The XADC measures **0 – 1 V** (anything above 1 V reads as the maximum, 4095). The JXADC pins sit on a 3.3 V I/O bank, so 0 – 3.3 V can't damage them; only 5 V or a negative voltage would. The divider used:
 
 ```
-3.3V ──[ 27 kΩ ]──[ LDR ]──┬──[ 10 kΩ ]── GND
+3.3V ──[ 15 kΩ ]──[ LDR ]──┬──[ 10 kΩ ]── GND
                            │
                            └──► JXADC pin 1 (XA1_P, FPGA A13)
                                 JXADC pin 7 (XA1_N, FPGA A14) ──► GND
 ```
 
-V = 3.3 × 10k / (37k + R_LDR). The LDR's resistance **drops** as light increases, so more light gives a higher voltage:
+Use the JXADC header's own 3V3 and GND pins for the divider (never 5 V).
+
+V = 3.3 × 10k / (25k + R_LDR). The LDR's resistance **drops** as light increases, so more light gives a higher voltage. The highest possible voltage is 1.32 V (LDR shorted): above the 1 V measuring range, but far below the 3.3 V the pin tolerates, so it is safe. Bright light simply reads as the maximum:
 
 | Light | R_LDR | Volts | `light` reading |
 |---|---|---|---|
-| (LDR shorted) | 0 | 0.89 V | ~3650 (maximum possible) |
-| bright / torch | 1 kΩ | 0.87 V | ~3550 |
-| room | 10 kΩ | 0.70 V | ~2870 |
-| dark | 100 kΩ | 0.24 V | ~990 |
+| (LDR shorted) | 0 | 1.32 V | 4095 (clipped) |
+| bright / torch | 1 kΩ | 1.27 V | 4095 (clipped) |
+| room | 10 kΩ | 0.94 V | ~3860 |
+| dark | 100 kΩ | 0.26 V | ~1080 |
 
-(Exact values depend on your LDR. Measure it with a multimeter in bright and dark light. If your readings bunch up at one end, change the 10 kΩ.)
+(Exact values depend on your LDR. For the full range without clipping, make the top resistor at least 23 kΩ, e.g. add a 10 kΩ in series with the 15 kΩ. That is optional: no code change is needed either way.)
 
 ## Arduino Nano ESP32
 

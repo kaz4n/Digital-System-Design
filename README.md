@@ -55,7 +55,7 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 - JA1 → ESP32 D0
 - JA2/JA3 → I²C SCL/SDA
 - Nano ESP32 D9/D8 (wheel A) and D4/D5 (wheel B) → L9110S motor driver
-- JXADC1 → LDR divider (**max 1 V!**)
+- JXADC1 → LDR divider (15 kΩ + LDR + 10 kΩ from the JXADC 3V3; never 5 V)
 
 **4. ESP32:**
 - Open `arduino/cubesat_telemetry/cubesat_telemetry.ino` in the Arduino IDE, board "Arduino Nano ESP32", and upload. It also drives the motors (stops them if the FPGA goes silent for 200 ms).
