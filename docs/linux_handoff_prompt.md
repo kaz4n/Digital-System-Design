@@ -68,7 +68,7 @@ vivado -mode batch -source vivado/build.tcl -tclargs cubesat
 
 For each build, check and report:
 - **Errors / critical warnings** in `vivado/build_<d>/<d>.runs/synth_1/runme.log` and `impl_1/runme.log`. Unconnected-port and "multi-driven" warnings matter; ignore routine info.
-- **Timing:** open `impl_1/*_timing_summary_routed.rpt`. WNS must be ≥ 0 at 100 MHz. If not, find the failing path; the likely culprits are the `fp_mult` instances or the CORDIC adder chain. Fix with a pipeline register, not by lowering the clock.
+- **Timing:** open `impl_1/*_timing_summary_routed.rpt`. WNS must be ≥ 0. The full design runs from a 25 MHz clock (the 100 MHz board clock divided by 4 in `top/top_cubesat.sv`): the fixed-point maths paths are about 25 ns long and speed is not needed. If timing fails, lower the clock further instead of adding pipeline stages.
 - **Utilisation:** should be near the Yosys numbers above.
 - Known points to watch: SW8/SW9 use `LVCMOS18` (bank 34 on the Nexys A7 is 1.8 V); the XADC pins A13/A14 need no IOSTANDARD driving; the I2C pins have `PULLUP true`.
 

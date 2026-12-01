@@ -59,7 +59,7 @@ module light_sensor (
   XADC #(
     .INIT_40(16'h0013),   // VAUX3, no averaging, continuous, unipolar
     .INIT_41(16'h3F3F),   // single channel mode, ADC calibration on, alarms off
-    .INIT_42(16'h0400),   // ADCCLK = DCLK / 4 = 25 MHz
+    .INIT_42(16'h0400),   // ADCCLK = DCLK / 4 (DCLK is the 25 MHz system clock -> 6.25 MHz, within the 1-26 MHz limit)
     .INIT_48(16'h0000), .INIT_49(16'h0000), .INIT_4A(16'h0000), .INIT_4B(16'h0000),
     .INIT_4C(16'h0000), .INIT_4D(16'h0000), .INIT_4E(16'h0000), .INIT_4F(16'h0000),
     .SIM_MONITOR_FILE("xadc_sim.txt")

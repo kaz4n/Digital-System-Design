@@ -7,6 +7,8 @@
 ## 100 MHz clock
 set_property -dict { PACKAGE_PIN E3  IOSTANDARD LVCMOS33 } [get_ports { CLK100MHZ }];
 create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports { CLK100MHZ }];
+## 25 MHz system clock = 100 MHz / 4 (divider flop in top_cubesat.sv)
+create_generated_clock -name sys_clk -source [get_ports { CLK100MHZ }] -divide_by 4 [get_pins { div_reg[1]/Q }];
 
 ## CPU RESET button (active low)
 set_property -dict { PACKAGE_PIN C12 IOSTANDARD LVCMOS33 } [get_ports { CPU_RESETN }];

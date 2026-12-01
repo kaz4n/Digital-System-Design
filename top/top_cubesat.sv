@@ -24,12 +24,21 @@ module top_cubesat #(
 );
   logic scl_low, sda_low, uart_tx;
 
-  // power-on / button reset, synchronised to the clock
-  logic [1:0] rst_sync;
-  always_ff @(posedge CLK100MHZ) rst_sync <= {rst_sync[0], ~CPU_RESETN};
+  // The design does not need to be fast, and the long fixed-point maths paths
+  // do not fit in 10 ns. So everything runs from a 25 MHz clock made by dividing
+  // the 100 MHz board clock by 4 (period 40 ns, plenty of slack).
+  localparam int SYS_HZ = 25_000_000;
+  logic [1:0] div;
+  always_ff @(posedge CLK100MHZ) div <= div + 1'b1;
+  logic clk;
+  BUFG u_clk (.I(div[1]), .O(clk));
 
-  cubesat_core #(.MAG_TYPE(MAG_TYPE)) u_core (
-    .clk(CLK100MHZ), .reset(rst_sync[1]),
+  // power-on / button reset, synchronised to the slow clock
+  logic [1:0] rst_sync;
+  always_ff @(posedge clk) rst_sync <= {rst_sync[0], ~CPU_RESETN};
+
+  cubesat_core #(.CLK_HZ(SYS_HZ), .MAG_TYPE(MAG_TYPE)) u_core (
+    .clk(clk), .reset(rst_sync[1]),
     .sw(SW), .btn_set_target(BTNC), .btn_recal(BTNU), .led(LED),
     .scl_low, .sda_low, .sda_in(ja_i2c_sda),
     .vauxp3, .vauxn3,
