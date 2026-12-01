@@ -28,15 +28,13 @@ module tb_top;
   logic        btn_set = 0, btn_recal = 0;
   logic [15:0] led;
   logic        scl_low, sda_low, mpu_low, mag_low, uart_tx;
-  logic        pwm_a, ain1, ain2, pwm_b, bin1, bin2, stby;
   wire         scl = ~scl_low;
   wire         sda = ~(sda_low | mpu_low | mag_low);
 
   cubesat_core #(.CLK_HZ(CLK_HZ), .BAUD(BAUD), .I2C_HZ(1_000_000), .SAMPLE_HZ(1000),
                  .TELEM_HZ(50), .STARTUP_MS(1), .MAG_TYPE(0), .CAL_LOG2(4)) dut (
     .clk, .reset, .sw, .btn_set_target(btn_set), .btn_recal(btn_recal), .led,
-    .scl_low, .sda_low, .sda_in(sda), .vauxp3(1'b0), .vauxn3(1'b0), .uart_tx,
-    .pwm_a, .ain1, .ain2, .pwm_b, .bin1, .bin2, .motor_stby(stby));
+    .scl_low, .sda_low, .sda_in(sda), .vauxp3(1'b0), .vauxn3(1'b0), .uart_tx);
 
   i2c_slave_model #(.ADDR(7'h68)) mpu (.scl, .sda, .sda_low(mpu_low));
   i2c_slave_model #(.ADDR(7'h0D)) qmc (.scl, .sda, .sda_low(mag_low));
@@ -145,7 +143,6 @@ module tb_top;
     check("wheel B cmd = 64 * (target - roll)", $itor(w[20]), 64.0 * (q7(w[17]) - q7(w[11])), 6);
     check("wheel B cmd is about -320", $itor(w[20]), -320, 15);
     check("wheel A off (SW0 = 0)", $itor(w[19]), 0, 0);
-    check("direction pins: backward", $itor({bin1, bin2}), 1, 0);
 
     $display("--- 3. press BTNC: hold the new attitude");
     btn_set = 1; repeat (100) @(posedge clk); btn_set = 0;

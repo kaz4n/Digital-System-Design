@@ -4,6 +4,15 @@
 // Board  : Arduino Nano ESP32   (Arduino IDE board: "Arduino Nano ESP32")
 // Libs   : none (only WiFi + WebServer that come with the ESP32 core)
 // Wiring : FPGA Pmod JA1 -> Nano D0 (RX0),  FPGA GND -> Nano GND
+//          Motor driver (TB6612FNG names, L298N in brackets):
+//            D2 -> PWMA (ENA)   D3 -> AIN1 (IN1)   D4 -> AIN2 (IN2)   D5 -> STBY
+//            D6 -> PWMB (ENB)   D7 -> BIN1 (IN3)   D8 -> BIN2 (IN4)
+//
+// Motors:
+//   The FPGA computes the wheel commands (PD controller, fixed point) and sends
+//   them in every frame: cmd_a / cmd_b = -4095 .. +4095, plus "wheel enabled"
+//   bits in the status word. This sketch only turns them into PWM + direction.
+//   Safety: if no good frame arrives for MOTOR_TIMEOUT_MS, both motors stop.
 //
 // Wi-Fi:
 //   - If WIFI_SSID below is filled in, the board joins that network
@@ -30,6 +39,13 @@ const char *AP_SSID   = "CubeSat-FPGA";
 const char *AP_PASS   = "cubesat123";    // at least 8 characters
 const uint32_t FPGA_BAUD = 115200;
 
+// motor driver pins and PWM
+const int PIN_PWMA = D2, PIN_AIN1 = D3, PIN_AIN2 = D4, PIN_STBY = D5;
+const int PIN_PWMB = D6, PIN_BIN1 = D7, PIN_BIN2 = D8;
+const uint32_t PWM_HZ   = 20000;   // 20 kHz: above hearing, no motor whine
+const int      PWM_BITS = 10;      // duty 0..1023 (cmd 0..4095 is divided by 4)
+const uint32_t MOTOR_TIMEOUT_MS = 200;
+
 // ---------------------------------------------------------------- frame
 const int N_WORDS = 23;
 const int LEN     = N_WORDS * 2;
@@ -44,6 +60,8 @@ int16_t  words[N_WORDS];           // last good frame
 uint32_t framesOk = 0, framesBad = 0, lastFrameMs = 0;
 uint32_t framesThisSecond = 0, frameRate = 0, rateMs = 0;
 bool     haveFrame = false;
+
+void motorsUpdate();      // defined further down, called by the parser
 
 // parser state
 uint8_t  rxState = 0, rxLen = 0, rxIdx = 0, rxSum = 0;
@@ -68,12 +86,57 @@ void parseByte(uint8_t b) {
         framesOk++; framesThisSecond++;
         lastFrameMs = millis();
         haveFrame = true;
+        motorsUpdate();
       } else {
         framesBad++;
       }
       rxState = 0;
       break;
   }
+}
+
+// ---------------------------------------------------------------- motors
+// The ESP32 Arduino core changed its PWM (LEDC) functions in version 3.
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+void pwmSetup(int pin, int channel) { ledcAttach(pin, PWM_HZ, PWM_BITS); }
+void pwmWrite(int pin, int channel, uint32_t duty) { ledcWrite(pin, duty); }
+#else
+void pwmSetup(int pin, int channel) { ledcSetup(channel, PWM_HZ, PWM_BITS); ledcAttachPin(pin, channel); }
+void pwmWrite(int pin, int channel, uint32_t duty) { ledcWrite(channel, duty); }
+#endif
+
+bool motorsOn = false;    // shown on the dashboard
+
+// One wheel: cmd > 0 -> IN1 = 1, IN2 = 0 ("forward"); cmd < 0 -> the other way;
+// cmd = 0 or disabled -> both low (motor coasts).
+void driveWheel(int pwmPin, int channel, int in1, int in2, int16_t cmd, bool enabled) {
+  if (!enabled) cmd = 0;
+  int mag = cmd < 0 ? -cmd : cmd;
+  if (mag > 4095) mag = 4095;
+  digitalWrite(in1, cmd > 0 ? HIGH : LOW);
+  digitalWrite(in2, cmd < 0 ? HIGH : LOW);
+  pwmWrite(pwmPin, channel, (uint32_t)mag >> (12 - PWM_BITS));
+}
+
+void motorsSetup() {
+  int outs[] = {PIN_AIN1, PIN_AIN2, PIN_STBY, PIN_BIN1, PIN_BIN2};
+  for (int p : outs) { pinMode(p, OUTPUT); digitalWrite(p, LOW); }
+  pwmSetup(PIN_PWMA, 0);
+  pwmSetup(PIN_PWMB, 1);
+  pwmWrite(PIN_PWMA, 0, 0);
+  pwmWrite(PIN_PWMB, 1, 0);
+}
+
+// Called after every good frame, and from loop() to catch a silent FPGA.
+void motorsUpdate() {
+  uint16_t st = (uint16_t)words[W_STATUS];
+  bool fresh = haveFrame && (millis() - lastFrameMs) < MOTOR_TIMEOUT_MS;
+  bool enA = fresh && ((st >> 3) & 1);     // status bit 3: wheel A enabled (SW0, sensors ok)
+  bool enB = fresh && ((st >> 4) & 1);     // status bit 4: wheel B enabled (SW1, sensors ok)
+  motorsOn = enA || enB;
+  digitalWrite(PIN_STBY, motorsOn ? HIGH : LOW);   // TB6612: LOW = driver off
+  driveWheel(PIN_PWMA, 0, PIN_AIN1, PIN_AIN2, words[W_CMD_A], enA);
+  driveWheel(PIN_PWMB, 1, PIN_BIN1, PIN_BIN2, words[W_CMD_B], enB);
 }
 
 // ---------------------------------------------------------------- web
@@ -95,7 +158,7 @@ void handleData() {
     "\"mx\":%d,\"my\":%d,\"mz\":%d,\"temp\":%.2f,\"light\":%d,"
     "\"cmdA\":%d,\"cmdB\":%d,\"count\":%u,"
     "\"mpuOk\":%d,\"magOk\":%d,\"cal\":%d,\"enA\":%d,\"enB\":%d,\"invA\":%d,\"invB\":%d,"
-    "\"kp\":%d,\"kd\":%d}",
+    "\"kp\":%d,\"kd\":%d,\"motors\":%d}",
     haveFrame ? "true" : "false", (unsigned long)(millis() - lastFrameMs), (unsigned long)frameRate,
     (unsigned long)framesOk, (unsigned long)framesBad,
     deg(words[W_ROLL]), deg(words[W_PITCH]), deg(words[W_YAW]),
@@ -105,7 +168,7 @@ void handleData() {
     words[W_MX], words[W_MY], words[W_MZ], words[W_TEMP] / 340.0f + 36.53f, words[W_LIGHT],
     words[W_CMD_A], words[W_CMD_B], (uint16_t)words[W_COUNT],
     st & 1, (st >> 1) & 1, (st >> 2) & 1, (st >> 3) & 1, (st >> 4) & 1, (st >> 5) & 1, (st >> 6) & 1,
-    ((st >> 8) & 0xF) * 16, ((st >> 12) & 0xF) * 4);
+    ((st >> 8) & 0xF) * 16, ((st >> 12) & 0xF) * 4, motorsOn ? 1 : 0);
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", json);
 }
@@ -130,6 +193,7 @@ void startWifi() {
 
 // ---------------------------------------------------------------- main
 void setup() {
+  motorsSetup();                                  // first: driver pins low = motors off
   Serial.begin(115200);
   Serial1.setRxBufferSize(1024);
   Serial1.begin(FPGA_BAUD, SERIAL_8N1, D0, D1);   // RX = D0 (from FPGA), TX = D1 unused
@@ -144,6 +208,9 @@ void setup() {
 void loop() {
   while (Serial1.available()) parseByte((uint8_t)Serial1.read());
   server.handleClient();
+
+  // FPGA went silent (unplugged, reprogrammed, reset): stop the wheels
+  if (motorsOn && millis() - lastFrameMs >= MOTOR_TIMEOUT_MS) motorsUpdate();
 
   if (millis() - rateMs >= 1000) {
     rateMs = millis();

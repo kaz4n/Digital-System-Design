@@ -35,8 +35,8 @@ The receiver looks for `AA 55`, checks LEN, adds up the bytes and compares again
 | 16 | mag_yaw | magnetometer-only heading, Q9.7 |
 | 17 | target_roll | controller target, Q9.7 |
 | 18 | target_yaw | controller target, Q9.7 |
-| 19 | cmd_a | wheel A (yaw) PWM command, −4095 … +4095 |
-| 20 | cmd_b | wheel B (roll) PWM command, −4095 … +4095 |
+| 19 | cmd_a | wheel A (yaw) command, −4095 … +4095. **The ESP32 drives the motor from this** |
+| 20 | cmd_b | wheel B (roll) command, −4095 … +4095. **The ESP32 drives the motor from this** |
 | 21 | status | bit field, see below |
 | 22 | frame_count | increments every frame (wraps at 65535) |
 
@@ -49,6 +49,8 @@ The receiver looks for `AA 55`, checks LEN, adds up the bytes and compares again
 | 2 | gyro calibration running (keep the cube still) |
 | 3 | wheel A enabled (SW0 and sensors OK and not calibrating) |
 | 4 | wheel B enabled (SW1 and sensors OK and not calibrating) |
+
+The ESP32 only drives a wheel while its enable bit is set, and stops both wheels if no good frame arrives for 200 ms.
 | 5 | wheel A inverted (SW2) |
 | 6 | wheel B inverted (SW3) |
 | 11:8 | Kp switch value SW[7:4] (Kp = value × 16 per degree) |

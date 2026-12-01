@@ -60,14 +60,6 @@ set_property -dict { PACKAGE_PIN D18 IOSTANDARD LVCMOS33 PULLUP TRUE } [get_port
 set_property -dict { PACKAGE_PIN E18 IOSTANDARD LVCMOS33 PULLUP TRUE } [get_ports { ja_i2c_sda }];   # JA3
 ## (the internal pull-ups are weak; the sensor breakout boards' 4.7k-10k pull-ups do the real work)
 
-## Pmod JB: motor driver
-set_property -dict { PACKAGE_PIN D14 IOSTANDARD LVCMOS33 } [get_ports { jb_pwm_a }];   # JB1
-set_property -dict { PACKAGE_PIN F16 IOSTANDARD LVCMOS33 } [get_ports { jb_ain1 }];    # JB2
-set_property -dict { PACKAGE_PIN G16 IOSTANDARD LVCMOS33 } [get_ports { jb_ain2 }];    # JB3
-set_property -dict { PACKAGE_PIN H14 IOSTANDARD LVCMOS33 } [get_ports { jb_stby }];    # JB4
-set_property -dict { PACKAGE_PIN E16 IOSTANDARD LVCMOS33 } [get_ports { jb_pwm_b }];   # JB7
-set_property -dict { PACKAGE_PIN F13 IOSTANDARD LVCMOS33 } [get_ports { jb_bin1 }];    # JB8
-set_property -dict { PACKAGE_PIN G13 IOSTANDARD LVCMOS33 } [get_ports { jb_bin2 }];    # JB9
 
 ## JXADC: LDR on analog input VAUX3
 set_property -dict { PACKAGE_PIN A13 IOSTANDARD LVCMOS33 } [get_ports { vauxp3 }];     # JXADC1 (XA1_P)

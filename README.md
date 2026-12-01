@@ -4,16 +4,18 @@ A small CubeSat demo on a **Nexys A7** FPGA:
 - reads an **MPU6050** IMU and a **magnetometer** over I²C
 - reads a **light sensor (LDR)** with the FPGA's built-in ADC (XADC)
 - estimates **roll / pitch / yaw** with a fixed-point complementary filter
-- drives **two reaction wheels** with a PD controller, to hold an orientation
-- streams everything over UART to an **Arduino Nano ESP32**, which serves a live **web dashboard** over Wi-Fi
+- computes **two reaction-wheel commands** with a PD controller, to hold an orientation
+- streams everything over UART to an **Arduino Nano ESP32**, which drives the **motor driver** from those commands and serves a live **web dashboard** over Wi-Fi
 
 ```
- MPU6050 ─┐ I2C                                                     UART 115200          Wi-Fi
- QMC5883 ─┴──► ┌──────────── Nexys A7 (Artix-7) ────────────┐ ───────────────► Nano ESP32 ─────► browser
- LDR ─────────►│ sensors → CORDIC + complementary filter    │                   (web server)       (3D cube,
-               │        → PD controller → PWM ──────────────┼──► H-bridge ──► 2 reaction wheels    charts)
-               └─────────────────────────────────────────────┘
+ MPU6050 ─┐ I2C                                               UART 115200             Wi-Fi
+ QMC5883 ─┴──► ┌──────── Nexys A7 (Artix-7) ────────┐  telemetry + wheel cmds  ┌────────────┐ ─────► browser
+ LDR ─────────►│ sensors → CORDIC + compl. filter   │ ────────────────────────►│ Nano ESP32 │       (3D cube, charts)
+               │        → PD controller (cmd_a/b)   │                          │ web server │
+               └────────────────────────────────────┘                          │ PWM ───────┼──► motor driver ──► 2 reaction wheels
+                                                                               └────────────┘
 ```
+Only the sensors are wired to the FPGA. The FPGA does all the maths, including the controller, and the ESP32 just turns the commands into PWM.
 
 ## Folders
 
@@ -24,7 +26,7 @@ A small CubeSat demo on a **Nexys A7** FPGA:
 | `I2C/` | `i2c_master` (byte level), `sensor_reader` (MPU6050 + magnetometer) |
 | `XADC/` | `light_sensor`: LDR through the XADC |
 | `Attitude/` | `cordic_atan2`, `attitude_filter` (complementary filter) |
-| `Motor/` | `attitude_controller` (PD), `motor_pwm` |
+| `Motor/` | `attitude_controller` (PD controller; its commands go to the ESP32 in the telemetry) |
 | `Telemetry/` | `telemetry_framer` (frame format in [docs/telemetry_frame.md](docs/telemetry_frame.md)) |
 | `top/` | `top_cubesat` + `cubesat_core` (full design), `top_step1` (UART link test) |
 | `constraints/` | Nexys A7 pin files |
@@ -52,11 +54,11 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 **3. Wire it up:** see [docs/hardware.md](docs/hardware.md). In short:
 - JA1 → ESP32 D0
 - JA2/JA3 → I²C SCL/SDA
-- JB → motor driver
+- Nano ESP32 D2…D8 → motor driver
 - JXADC1 → LDR divider (**max 1 V!**)
 
 **4. ESP32:**
-- Open `arduino/cubesat_telemetry/cubesat_telemetry.ino` in the Arduino IDE, board "Arduino Nano ESP32", and upload.
+- Open `arduino/cubesat_telemetry/cubesat_telemetry.ino` in the Arduino IDE, board "Arduino Nano ESP32", and upload. It also drives the motors (stops them if the FPGA goes silent for 200 ms).
 - Join the Wi-Fi **CubeSat-FPGA** (password `cubesat123`) and open **http://192.168.4.1**.
 - Or put your own network in `WIFI_SSID` / `WIFI_PASS`; the IP is printed on Serial Monitor.
 
@@ -82,8 +84,8 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 | Whole FPGA design | system test: I²C device models → filter → controller → UART frames decoded and checked |
 | Your fixed-point modules | checked against real arithmetic in every configuration the design uses (2000 random vectors each) |
 | Synthesis | Yosys `synth_xilinx` for Artix-7: ~3.1k LUT, 1.6k FF, 12 DSP, 1 XADC (~5 % of the A7-100T) |
-| ESP32 sketch | frame parser + JSON tested on the PC with stand-in headers; **not yet compiled with the real ESP32 core** |
+| ESP32 sketch | frame parser, JSON and motor output (duty, direction, enable bits, 200 ms failsafe) tested on the PC with stand-in headers; **not yet compiled with the real ESP32 core** |
 | Dashboard | demo mode checked in a browser, including the 3D cube's rotation directions |
 | **Not yet done** | Vivado build, anything on real hardware, motor gains (need tuning on the real cube) |
 
-Defaults assumed (easy to change): **QMC5883L** magnetometer (`MAG_TYPE`), a **TB6612FNG or L298N** motor driver, wheel A = yaw axis, wheel B = roll axis.
+Defaults assumed (easy to change): **QMC5883L** magnetometer (`MAG_TYPE`), a **TB6612FNG or L298N** motor driver on the ESP32, wheel A = yaw axis, wheel B = roll axis.

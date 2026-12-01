@@ -20,21 +20,25 @@ Pmod pin numbering (looking at the connector): top row `1 2 3 4 GND 3V3`, bottom
 - **Magnetometer chip:** read the markings on the little chip. "DA 5883" / "QMC5883L" → `MAG_TYPE = 0` (default). "L883" / "HMC5883L" → set `MAG_TYPE = 1` in [top/top_cubesat.sv](../top/top_cubesat.sv).
 - Mount the magnetometer with **its X/Y axes pointing the same way as the MPU6050's X/Y** (the arrows printed on the boards). Keep it a few cm away from the motors: their magnets disturb it.
 
-## Pmod JB: motor driver
+## Motor driver: on the Arduino Nano ESP32
 
-| JB pin | FPGA pin | Signal | TB6612FNG | L298N |
-|---|---|---|---|---|
-| 1 | D14 | wheel A PWM | PWMA | ENA (remove the ENA jumper) |
-| 2 | F16 | wheel A dir 1 | AIN1 | IN1 |
-| 3 | G16 | wheel A dir 2 | AIN2 | IN2 |
-| 4 | H14 | standby (always 1) | STBY | – |
-| 7 | E16 | wheel B PWM | PWMB | ENB (remove the ENB jumper) |
-| 8 | F13 | wheel B dir 1 | BIN1 | IN3 |
-| 9 | G13 | wheel B dir 2 | BIN2 | IN4 |
-| 5/11 | GND | GND | GND | GND |
+The motors are **not** wired to the FPGA. The FPGA computes the wheel commands and sends them in the telemetry; the ESP32 turns them into PWM.
 
-- Power the motors from a **separate supply** (battery) into the driver's motor input (VM / 12V terminal), never from the Nexys board. Grounds still connected together.
-- The TB6612 logic supply VCC = 3.3 V (Pmod pin 6). The L298N needs 5 V logic supply but accepts 3.3 V inputs.
+| Nano pin | Signal | TB6612FNG | L298N |
+|---|---|---|---|
+| D2 | wheel A PWM | PWMA | ENA (remove the ENA jumper) |
+| D3 | wheel A dir 1 | AIN1 | IN1 |
+| D4 | wheel A dir 2 | AIN2 | IN2 |
+| D5 | standby (high while driving) | STBY | – |
+| D6 | wheel B PWM | PWMB | ENB (remove the ENB jumper) |
+| D7 | wheel B dir 1 | BIN1 | IN3 |
+| D8 | wheel B dir 2 | BIN2 | IN4 |
+| GND | GND | GND | GND |
+| 3V3 | logic supply | VCC | – (L298N uses its own 5 V) |
+
+- Power the motors from a **separate supply** (battery) into the driver's motor input (VM / 12V terminal), never from the Nexys board or the Nano. Battery minus, driver GND, Nano GND and Nexys GND all connected together.
+- The ESP32 stops both wheels if no good telemetry frame arrives for 200 ms, and only drives a wheel while its enable switch (SW0/SW1) is on and the sensors are OK.
+- The TB6612 logic supply VCC = 3.3 V (Nano 3V3 pin). The L298N needs 5 V logic supply but accepts 3.3 V inputs.
 - **Wheel A** controls **yaw** (spin about the vertical z axis); its axle should be parallel to the MPU6050's Z axis. **Wheel B** controls **roll** (about X); axle parallel to the MPU6050's X axis.
 
 ## JXADC: light sensor (LDR)
@@ -64,6 +68,7 @@ V = 3.3 × 10k / (37k + R_LDR). The LDR's resistance **drops** as light increase
 | Nano pin | Connect to |
 |---|---|
 | D0 (RX0) | JA pin 1 (UART TX from FPGA) |
+| D2 … D8, 3V3 | motor driver (see above) |
 | GND | JA GND |
 | USB-C | laptop (power + Serial Monitor) |
 
@@ -95,6 +100,7 @@ V = 3.3 × 10k / (37k + R_LDR). The LDR's resistance **drops** as light increase
 3. **Axes check:** tilt the right side (+X face) **down**. Pitch changes, and roll should stay near 0. Tip the +Y side down: roll changes. Turn the cube counter-clockwise seen from above: yaw goes **up**. If the 3D cube on the page turns the wrong way, flip the sign in `SIGN` at the top of the dashboard's script.
 4. **Light:** cover the LDR, then shine a torch on it. The bar should move. If it stays at 0, check the wiring to JXADC pin 1/7.
 5. **Motors, one wheel at a time,** with the cube hanging from a string or sitting on a turntable:
+   - First with the motor battery **unplugged**: turn SW0 on and tilt/turn the cube. The Nano's D2 duty must change and D3/D4 must swap when you cross the target. Pull the JA1 wire: everything must switch off within 0.2 s. Then plug in the battery.
    - SW7..4 = `0010` (Kp = 32), SW11..8 = `0000` (Kd = 0). Press BTNC to set the target, then turn on SW0.
    - Rotate the cube by hand: the wheel should spin so that the cube is pushed **back**. If it pushes the cube further away, turn SW2 on (invert).
    - Increase Kp until it returns quickly. Then add Kd (start with `0001`) until it stops swinging back and forth.

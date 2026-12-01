@@ -157,7 +157,7 @@ function demoFrame() {
     gx: Math.round(131 * 17.5 * Math.cos(t * 0.7)), gy: Math.round(131 * 6.75 * Math.cos(t * 0.45 + 1)), gz: 131 * 20,
     mx: Math.round(3000 * Math.cos(h)), my: Math.round(-3000 * Math.sin(h)), mz: 500, temp: 27.4, light,
     cmdA: Math.max(-4095, Math.min(4095, Math.round(-yaw * 32))), cmdB: Math.round(-roll * 64), count: 0,
-    mpuOk: 1, magOk: 1, cal: 0, enA: 1, enB: 1, invA: 0, invB: 0, kp: 64, kd: 8
+    mpuOk: 1, magOk: 1, cal: 0, enA: 1, enB: 1, invA: 0, invB: 0, kp: 64, kd: 8, motors: 1
   };
 }
 
@@ -211,6 +211,7 @@ function show(d) {
     flag(d.cal ? 'calibrating gyro…' : 'gyro calibrated', !d.cal, 'ok') +
     flag('wheel A ' + (d.enA ? 'on' : 'off'), d.enA, 'warn') +
     flag('wheel B ' + (d.enB ? 'on' : 'off'), d.enB, 'warn') +
+    flag('motor driver ' + (d.motors ? 'driving' : 'idle'), d.motors, 'warn') +
     (d.invA ? flag('A inverted', 1, '') : '') + (d.invB ? flag('B inverted', 1, '') : '');
 
   for (const k of ['roll', 'pitch', 'yaw']) { hist[k].push(d[k]); if (hist[k].length > HISTORY) hist[k].shift(); }

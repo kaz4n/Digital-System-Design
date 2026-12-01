@@ -3,7 +3,7 @@
 // Pin names match constraints/nexys_a7.xdc. All logic is in cubesat_core.
 //
 //   Pmod JA : 1 = UART TX -> ESP32 D0,  2 = I2C SCL,  3 = I2C SDA,  5 = GND, 6 = 3.3V
-//   Pmod JB : 1 = PWMA, 2 = AIN1, 3 = AIN2, 4 = STBY, 7 = PWMB, 8 = BIN1, 9 = BIN2
+//   (the motor driver is wired to the ESP32, not to the FPGA)
 //   JXADC   : 1 = XA1_P (LDR divider), 7 = XA1_N (GND)
 // ============================================================================
 module top_cubesat #(
@@ -20,9 +20,6 @@ module top_cubesat #(
     inout  wire         ja_i2c_scl,
     inout  wire         ja_i2c_sda,
 
-    output logic        jb_pwm_a, jb_ain1, jb_ain2, jb_stby,
-    output logic        jb_pwm_b, jb_bin1, jb_bin2,
-
     input  logic        vauxp3, vauxn3
 );
   logic scl_low, sda_low, uart_tx;
@@ -36,10 +33,7 @@ module top_cubesat #(
     .sw(SW), .btn_set_target(BTNC), .btn_recal(BTNU), .led(LED),
     .scl_low, .sda_low, .sda_in(ja_i2c_sda),
     .vauxp3, .vauxn3,
-    .uart_tx,
-    .pwm_a(jb_pwm_a), .ain1(jb_ain1), .ain2(jb_ain2),
-    .pwm_b(jb_pwm_b), .bin1(jb_bin1), .bin2(jb_bin2),
-    .motor_stby(jb_stby)
+    .uart_tx
   );
 
   // open drain: drive 0 or let go (the pull-up resistors make it 1)

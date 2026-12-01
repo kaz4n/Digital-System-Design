@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-// Testbench for attitude_controller + motor_pwm.
+// Testbench for attitude_controller (the ESP32 turns cmd_a/cmd_b into PWM).
 module tb_motor;
   logic clk = 0, reset = 1;
   always #5 clk = ~clk;
@@ -9,10 +9,8 @@ module tb_motor;
   logic signed [31:0] yaw, roll, target_yaw, target_roll;
   logic signed [16:0] rate_z, rate_x;
   logic signed [12:0] cmd_a, cmd_b;
-  logic               pwm_a, in1_a, in2_a;
 
   attitude_controller dut (.*);
-  motor_pwm pwm_dut (.clk, .reset, .cmd(cmd_a), .pwm(pwm_a), .in1(in1_a), .in2(in2_a));
 
   int errors = 0;
   task automatic check(input string what, input int got, input int expected, input int tol);
@@ -31,7 +29,6 @@ module tb_motor;
   endtask
 
   initial begin
-    int high;
     repeat (5) @(posedge clk); reset = 0;
 
     step(0, 10, 0, 0, 0, 0);
@@ -57,20 +54,11 @@ module tb_motor;
     step(0, 0, 0, 30, 0, 0);
     check("disabled wheel B outputs 0", cmd_b, 0, 0);
 
-    // PWM: cmd = 1024 -> 25 % duty, forward
-    step(0, 16, 0, 0, 0, 0);    // 16 deg * 64 = 1024
-    check("cmd for 16 deg", cmd_a, 1024, 1);
-    repeat (4096) @(posedge clk);
-    high = 0;
-    repeat (4096) begin @(posedge clk); high += pwm_a; end
-    check("PWM high clocks per 4096 (25 %)", high, 1024, 2);
-    check("direction pins forward (in1=1, in2=0)", {in1_a, in2_a}, 2'b10, 0);
     step(0, -16, 0, 0, 0, 0);
-    repeat (3) @(posedge clk);
-    check("direction pins backward (in1=0, in2=1)", {in1_a, in2_a}, 2'b01, 0);
+    check("negative error -> negative cmd", cmd_a, -1024, 1);
 
     $display("--------------------------------------------");
-    if (errors == 0) $display("PASS: attitude_controller + motor_pwm");
+    if (errors == 0) $display("PASS: attitude_controller");
     else             $display("FAIL: %0d error(s)", errors);
     $display("--------------------------------------------");
     $finish;

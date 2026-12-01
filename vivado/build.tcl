@@ -30,7 +30,6 @@ if {$design eq "step1"} {
     "$root/Attitude/cordic_atan2.sv" \
     "$root/Attitude/attitude_filter.sv" \
     "$root/Motor/attitude_controller.sv" \
-    "$root/Motor/motor_pwm.sv" \
     "$root/Telemetry/telemetry_framer.sv" \
     "$root/top/cubesat_core.sv" \
     "$root/top/top_cubesat.sv"]]

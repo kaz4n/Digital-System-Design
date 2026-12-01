@@ -3,10 +3,13 @@
 // (top_cubesat.sv only adds the open-drain I2C pins; this split lets the
 //  testbench simulate the whole design with I2C device models.)
 //
-//   sensor_reader ──► attitude_filter ──► attitude_controller ──► motor_pwm x2
-//        │ (I2C)            │                                        (Pmod JB)
-//   light_sensor (XADC)     │
-//        └──────────────────┴──► telemetry_framer ──► uart_transmitter ──► ESP32
+//   sensor_reader ──► attitude_filter ──► attitude_controller (cmd_a, cmd_b)
+//        │ (I2C)            │                       │
+//   light_sensor (XADC)     │                       │
+//        └──────────────────┴───────────────────────┴──► telemetry_framer
+//                                     ──► uart_transmitter ──► ESP32
+// The motors are wired to the ESP32: it reads cmd_a / cmd_b (words 19/20) and
+// the enable bits from each telemetry frame and drives the H-bridge.
 //
 // Board controls:
 //   SW[0]    enable wheel A (yaw)          SW[2]  invert wheel A direction
@@ -41,13 +44,8 @@ module cubesat_core #(
     // light sensor analog pins
     input  logic        vauxp3, vauxn3,
 
-    // UART to ESP32
-    output logic        uart_tx,
-
-    // motors (H-bridge)
-    output logic        pwm_a, ain1, ain2,
-    output logic        pwm_b, bin1, bin2,
-    output logic        motor_stby
+    // UART to ESP32 (telemetry, including the wheel commands)
+    output logic        uart_tx
 );
 
   // ---------------------------------------------------------------- inputs
@@ -117,9 +115,6 @@ module cubesat_core #(
     .yaw, .roll, .target_yaw, .target_roll, .rate_z, .rate_x,
     .cmd_a, .cmd_b);
 
-  motor_pwm u_pwm_a (.clk, .reset, .cmd(cmd_a), .pwm(pwm_a), .in1(ain1), .in2(ain2));
-  motor_pwm u_pwm_b (.clk, .reset, .cmd(cmd_b), .pwm(pwm_b), .in1(bin1), .in2(bin2));
-  assign motor_stby = 1'b1;                        // TB6612 standby pin: 1 = driver on
 
   // ---------------------------------------------------------------- telemetry
   localparam int N_WORDS   = 23;

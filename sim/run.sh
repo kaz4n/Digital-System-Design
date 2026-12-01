@@ -17,7 +17,7 @@ FX_FILES=("$FX/fixed_point_converter.sv" "$FX/fp_mult.sv")
 UART_FILES=("$UART/uart_transmitter.sv" "$UART/UART_TX.sv" "$UART/UART_BAUD_GENERATOR_Simple.sv")
 I2C_FILES=("$ROOT/I2C/i2c_master.sv" "$ROOT/I2C/sensor_reader.sv")
 ATT_FILES=("$ROOT/Attitude/cordic_atan2.sv" "$ROOT/Attitude/attitude_filter.sv")
-MOTOR_FILES=("$ROOT/Motor/attitude_controller.sv" "$ROOT/Motor/motor_pwm.sv")
+MOTOR_FILES=("$ROOT/Motor/attitude_controller.sv")
 TOP_FILES=("$ROOT/XADC/light_sensor.sv" "$ROOT/Telemetry/telemetry_framer.sv" "$ROOT/top/cubesat_core.sv")
 
 run_test() {

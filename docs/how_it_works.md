@@ -5,11 +5,12 @@ A tour of each block, in the order data flows through them. Every block has its 
 ```
             I2C (100 kHz)                 200 Hz samples
  MPU6050 ─┐                ┌──────────────┐  ax..gz,mx..mz  ┌────────────────┐ roll,pitch,yaw ┌──────────────────┐ cmd_a/b ┌──────────┐
- QMC5883 ─┴── i2c_master ◄─┤ sensor_reader├───────────────►│ attitude_filter├──────────────►│attitude_controller├────────►│motor_pwm │──► H-bridge
+ QMC5883 ─┴── i2c_master ◄─┤ sensor_reader├───────────────►│ attitude_filter├──────────────►│attitude_controller├──── cmd_a/b go out in the telemetry
                             └──────────────┘                 │ (CORDIC + CF)  │                └──────────────────┘         └──────────┘
  LDR ── XADC ── light_sensor ─────────────────┐             └───────┬────────┘
                                                ▼                     ▼
-                                   telemetry_framer (50 Hz) ── uart_transmitter ── ESP32 ── Wi-Fi ── browser
+                                   telemetry_framer (50 Hz) ── uart_transmitter ── ESP32 ─┬─ Wi-Fi ── browser
+                                                                                          └─ PWM ── motor driver
 ```
 
 ---
@@ -75,7 +76,7 @@ Dividing by 64 is `>>> 6`, so no divider is needed. Each sample corrects 1/64 of
 
 **Gyro calibration:** after reset, 256 samples are averaged with the cube still. That average is the gyro's bias (its reading when not moving), and it is subtracted from then on. Angles also wrap to ±180°, so yaw can go round and round.
 
-## 6. `attitude_controller` + `motor_pwm`: PD control
+## 6. `attitude_controller`: PD control
 ```
 err = target − angle       (wrapped: from 170° to −170° is +20°, not −340°)
 cmd = Kp·err − Kd·rate     (limited to ±4095)
@@ -85,7 +86,7 @@ cmd = Kp·err − Kd·rate     (limited to ±4095)
 
 Both multiplications use your `fp_mult` with saturation. Gains come from switches, so you can tune without rebuilding.
 
-`motor_pwm` compares |cmd| with a free-running 12-bit counter: 100 MHz / 4096 = a 24 kHz PWM. The sign of cmd sets IN1/IN2 (the direction).
+**The motors hang off the ESP32, not the FPGA.** `cmd_a` / `cmd_b` (and the "wheel enabled" status bits) go out in every telemetry frame, 50 times a second. The ESP32 sets a 20 kHz PWM duty of |cmd| / 4 and uses the sign of cmd for IN1/IN2 (the direction). If no good frame arrives for 200 ms it stops both wheels, so unplugging or reprogramming the FPGA can't leave a wheel running. 50 Hz is plenty for a reaction wheel: the wheel and the cube react far slower than 20 ms.
 
 ## 7. `light_sensor`: XADC
 The Artix-7 has a 12-bit, 1 MSPS ADC built in. It is instantiated directly (no Vivado wizard needed) in **single channel, continuous** mode on auxiliary input 3. Every time a conversion finishes (`EOC`), its result register (DRP address 0x13) is read. A small filter `avg += (new − avg)/16` smooths the reading. In Verilator simulation, a ramp replaces the XADC.
@@ -97,10 +98,10 @@ At 50 Hz it copies all 23 values (so they can't change halfway through a frame) 
 `cubesat_core` wires everything together and adds:
 - input synchronisers for the switches and buttons
 - the target register (set by BTNC, and automatically when calibration ends)
-- motor safety: wheels are off while calibrating or if the MPU6050 isn't answering
+- motor safety: commands are 0 (and the enable bits clear) while calibrating or if the MPU6050 isn't answering
 - LEDs
 
-`top_cubesat` only adds the pins: tri-state I2C, reset synchroniser, and the copy of the UART to the USB port.
+`top_cubesat` only adds the pins: tri-state I2C, reset synchroniser, and the copy of the UART to the USB port. There are no motor pins on the FPGA.
 
 ---
 
