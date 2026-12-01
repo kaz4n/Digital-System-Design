@@ -195,8 +195,8 @@ void startWifi() {
 
 // ---------------------------------------------------------------- main
 void setup() {
-  motorsSetup();                                  // first: driver pins low = motors off
-  Serial.begin(115200);
+  Serial.begin(115200);                           // before the PWM setup, or the USB serial stays silent
+  motorsSetup();                                  // driver pins low = motors off
   Serial1.setRxBufferSize(1024);
   Serial1.begin(FPGA_BAUD, SERIAL_8N1, D0, D1);   // RX = D0 (from FPGA), TX = D1 unused
   delay(500);
