@@ -97,7 +97,7 @@ Checks (the board's LEDs: LED0 heartbeat, LED1 MPU ok, LED2 mag ok, LED3 calibra
   - LED2 off → wrong magnetometer type. Check the chip marking; HMC5883L needs `MAG_TYPE = 1` in `top/top_cubesat.sv`. Some cheap "HMC5883L" boards actually carry a QMC5883L (address 0x0D).
 - Still cube: `ax, ay ≈ 0`, `az ≈ +16384`, gyro within a few hundred counts, roll/pitch ≈ 0, `acc_roll` ≈ `roll`.
 - Axes check, exactly as in `docs/hardware.md` step 3. If an axis is wrong, fix the sign/axis in the RTL (and the dashboard `SIGN` constants only for display problems), add the case to the testbench, and note it in the docs.
-- Light: covering the LDR lowers `light`, a torch raises it. Stuck at 0 → JXADC wiring (pin 1 = XA1_P/A13, pin 7 = XA1_N/A14 to GND) or the XADC configuration in `XADC/light_sensor.sv` (`INIT_40/41/42`, DRP address 0x13).
+- Light: the divider is 3V3 – 15 kΩ – LDR – 10 kΩ – GND, tapped at JXADC pin 1 (pin 7 to GND, 3V3/GND from the JXADC header, never 5 V). Expect `light` ≈ 3860 in a lit room, ≈ 1080 when covered, and **4095 (clipped) in bright light or a torch**: the divider can reach 1.32 V but the XADC only measures 0–1 V. Clipping is expected, not a bug (see `docs/hardware.md`). Covering the LDR must lower the value. Stuck at 0 → JXADC wiring (pin 1 = XA1_P/A13, pin 7 = XA1_N/A14 to GND) or the XADC configuration in `XADC/light_sensor.sv` (`INIT_40/41/42`, DRP address 0x13). Stuck at 4095 even when covered → LDR/10 kΩ wiring or a floating input.
 
 ## Phase 5: ESP32 bridge and dashboard
 ```bash
