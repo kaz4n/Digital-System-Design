@@ -5,8 +5,10 @@
 // probes every 7-bit address 0x08..0x77 (START, address+write, read the ACK bit,
 // STOP). It prints over the on-board USB-UART (115200 8N1, /dev/ttyUSB1):
 //
-//   LVL 11000000        idle level of JA1 JA2 JA3 JA4 JA7 JA8 JA9 JA10
-//                       (1 = something pulls the pin high, e.g. a breakout pull-up)
+//   LVL 11000000 PUL 01100000
+//     LVL: idle level of JA1 JA2 JA3 JA4 JA7 JA8 JA9 JA10
+//     PUL: 1 = the pin went back high within 3 us after being pulled low,
+//          i.e. it has a real pull-up (a powered sensor breakout). 0 = floating.
 //   HIT SCL=JA2 SDA=JA1 ADDR=68
 //   END                 one full sweep done, then it starts again
 //
@@ -33,9 +35,10 @@ module i2c_scan (
   logic [2:0] scl_sel, sda_sel;
   logic       scl_low, sda_low;
   logic [7:0] pin_low;
+  logic       force_low;              // pull every pin low (pull-up test)
   always_comb
     for (int i = 0; i < 8; i++)
-      pin_low[i] = (scl_low && scl_sel == 3'(i)) || (sda_low && sda_sel == 3'(i));
+      pin_low[i] = force_low || (scl_low && scl_sel == 3'(i)) || (sda_low && sda_sel == 3'(i));
   genvar g;
   generate for (g = 0; g < 8; g++) begin : pins
     assign ja[g] = pin_low[g] ? 1'b0 : 1'bz;
@@ -76,8 +79,11 @@ module i2c_scan (
   end
 
   // ---- message sender
-  logic [7:0] msg [0:23];
-  logic [4:0] msg_len, msg_idx;
+  logic [7:0] msg [0:63];
+  logic [43:0] tr_sda, tr_scl;        // trace of one probe (bit = line level at the end of each tick)
+  logic        tracing;
+  logic [7:0] lvl, pul;
+  logic [6:0] msg_len, msg_idx;
   function automatic logic [7:0] hex(input logic [3:0] n);
     hex = (n < 10) ? 8'd48 + 8'(n) : 8'd55 + 8'(n);
   endfunction
@@ -89,22 +95,28 @@ module i2c_scan (
     endcase
   endfunction
 
-  typedef enum logic [2:0] { S_LVL, S_SEND, S_PROBE, S_NEXT, S_END } st_t;
+  typedef enum logic [2:0] { S_LVL, S_SEND, S_PROBE, S_NEXT, S_END, S_TRACE, S_TRSEND } st_t;
   st_t st, after_send;
   logic [31:0] gap;
 
   always_ff @(posedge CLK100MHZ) begin
     tx_valid <= 1'b0;
     if (reset) begin
+      force_low <= 1'b0; tracing <= 1'b0;
       st <= S_LVL; scl_sel <= 0; sda_sel <= 0; addr <= 7'h08; ph <= 0;
       msg_idx <= 0; msg_len <= 0; gap <= 0; ack <= 0;
     end else case (st)
-      S_LVL: begin                         // wait ~0.5 s, then print the idle levels
+      S_LVL: begin                         // wait ~0.5 s, then test and print the pin levels
         gap <= gap + 1'b1;
+        if (gap == 32'd49_990_000) lvl <= ja_sync;          // idle level
+        force_low <= (gap >= 32'd49_990_100 && gap < 32'd49_990_600);   // 5 us low
+        if (gap == 32'd49_990_900) pul <= ja_sync;          // 3 us after release
         if (gap == 32'd50_000_000) begin
           msg[0]<="L"; msg[1]<="V"; msg[2]<="L"; msg[3]<=" ";
-          for (int i = 0; i < 8; i++) msg[4+i] <= ja_sync[i] ? "1" : "0";
-          msg[12] <= 8'd10; msg_len <= 13; msg_idx <= 0;
+          for (int i = 0; i < 8; i++) msg[4+i] <= lvl[i] ? "1" : "0";
+          msg[12]<=" "; msg[13]<="P"; msg[14]<="U"; msg[15]<="L"; msg[16]<=" ";
+          for (int i = 0; i < 8; i++) msg[17+i] <= pul[i] ? "1" : "0";
+          msg[25] <= 8'd10; msg_len <= 26; msg_idx <= 0;
           after_send <= S_PROBE; st <= S_SEND; ph <= 0; gap <= 0;
           scl_sel <= 0; sda_sel <= 0; addr <= 7'h08;
         end
@@ -118,12 +130,15 @@ module i2c_scan (
       S_PROBE: if (scl_sel == sda_sel) begin   // SCL and SDA cannot be the same pin
         st <= S_NEXT; ack <= 1'b0;
       end else if (tick) begin
+        if (tracing) begin tr_sda[ph] <= ja_sync[sda_sel]; tr_scl[ph] <= ja_sync[scl_sel]; end
         if (ph == 0) idle_ok <= ja_sync[sda_sel] && ja_sync[scl_sel];   // floating / dead pins read 0: skip them
         if (ph == 37) ack <= idle_ok && !ja_sync[sda_sel];   // SCL is high: slave pulling SDA low = ACK
         if (ph == 43) st <= S_NEXT;
         else ph <= ph + 1'b1;
       end
-      S_NEXT: begin
+      S_NEXT: if (tracing) begin
+        st <= S_TRSEND; ph <= 0;
+      end else begin
         ph <= 0; ack <= 1'b0;
         // advance to the next address / pin pair
         if (addr != 7'h77) addr <= addr + 1'b1;
@@ -147,7 +162,22 @@ module i2c_scan (
       end
       S_END: begin
         msg[0]<="E"; msg[1]<="N"; msg[2]<="D"; msg[3]<=8'd10; msg_len <= 4; msg_idx <= 0;
-        after_send <= S_LVL; st <= S_SEND; gap <= 0; ph <= 0;
+        after_send <= S_TRACE; st <= S_SEND; gap <= 0; ph <= 0;
+      end
+      S_TRACE: begin                       // one probe of 0x68, SCL = JA3, SDA = JA2, recorded
+        tracing <= 1'b1; scl_sel <= 3'd2; sda_sel <= 3'd1; addr <= 7'h68; ph <= 0; st <= S_PROBE;
+      end
+      S_TRSEND: begin                      // print "SDA <44 levels>" then "SCL <44 levels>"
+        if (!tracing) begin                // second half: SCL line
+          msg[0]<="S"; msg[1]<="C"; msg[2]<="L"; msg[3]<=" ";
+          for (int i = 0; i < 44; i++) msg[4+i] <= tr_scl[i] ? "1" : "0";
+          msg[48] <= 8'd10; msg_len <= 49; msg_idx <= 0; after_send <= S_LVL; st <= S_SEND;
+        end else begin
+          msg[0]<="S"; msg[1]<="D"; msg[2]<="A"; msg[3]<=" ";
+          for (int i = 0; i < 44; i++) msg[4+i] <= tr_sda[i] ? "1" : "0";
+          msg[48] <= 8'd10; msg_len <= 49; msg_idx <= 0; after_send <= S_TRSEND; st <= S_SEND;
+          tracing <= 1'b0;
+        end
       end
       default: st <= S_LVL;
     endcase

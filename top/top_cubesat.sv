@@ -2,7 +2,7 @@
 // top_cubesat: Nexys A7 top level for the whole CubeSat demo.
 // Pin names match constraints/nexys_a7.xdc. All logic is in cubesat_core.
 //
-//   Pmod JA : 1 = UART TX -> ESP32 D0,  2 = I2C SCL,  3 = I2C SDA,  5 = GND, 6 = 3.3V
+//   Pmod JA : 1 = UART TX -> ESP32 D0,  2 = I2C SDA,  3 = I2C SCL,  5 = GND, 6 = 3.3V
 //   (the motor driver is wired to the ESP32, not to the FPGA)
 //   JXADC   : 1 = XA1_P (LDR divider), 7 = XA1_N (GND)
 // ============================================================================

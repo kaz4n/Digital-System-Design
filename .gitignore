@@ -16,3 +16,4 @@ obj_dir/
 # Vivado builds
 vivado/build_*/
 sim/build/
+vivado/i2c_scan_*.xdc

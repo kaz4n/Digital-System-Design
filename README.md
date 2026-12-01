@@ -53,7 +53,7 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 
 **3. Wire it up:** see [docs/hardware.md](docs/hardware.md). In short:
 - JA1 → ESP32 D0
-- JA2/JA3 → I²C SCL/SDA
+- JA2/JA3 → I²C SDA/SCL
 - Nano ESP32 D9/D8 (wheel A) and D4/D5 (wheel B) → L9110S motor driver
 - JXADC1 → LDR divider (15 kΩ + LDR + 10 kΩ from the JXADC 3V3; never 5 V)
 

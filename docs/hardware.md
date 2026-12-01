@@ -9,8 +9,8 @@ Pmod pin numbering (looking at the connector): top row `1 2 3 4 GND 3V3`, bottom
 | JA pin | FPGA pin | Signal | Goes to |
 |---|---|---|---|
 | 1 | C17 | UART TX | Arduino Nano ESP32 **D0** (RX0) |
-| 2 | D18 | I2C SCL | MPU6050 SCL **and** magnetometer SCL |
-| 3 | E18 | I2C SDA | MPU6050 SDA **and** magnetometer SDA |
+| 2 | D18 | I2C SDA | MPU6050 SDA **and** magnetometer SDA |
+| 3 | E18 | I2C SCL | MPU6050 SCL **and** magnetometer SCL |
 | 5 | GND | GND | sensors GND, Arduino GND |
 | 6 | 3V3 | 3.3 V | sensors VCC (both breakouts accept 3.3 V) |
 

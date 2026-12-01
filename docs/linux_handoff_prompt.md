@@ -93,7 +93,7 @@ Program `top_cubesat.bit`. Write a small decoder `tools/telemetry_dump.py` (pyse
 Checks (the board's LEDs: LED0 heartbeat, LED1 MPU ok, LED2 mag ok, LED3 calibrating):
 - 50 frames/s, 0 checksum errors, `frame_count` going up by 1.
 - `status` bit 0 (MPU) and bit 1 (mag) set. If not:
-  - LED1 off → MPU6050 not ACKing: check SCL=JA2, SDA=JA3, 3V3/GND, pull-ups, AD0 low (address 0x68). A logic analyser on SCL/SDA settles it fast.
+  - LED1 off → MPU6050 not ACKing: check SDA=JA2, SCL=JA3, 3V3/GND, pull-ups, AD0 low (address 0x68). A logic analyser on SCL/SDA settles it fast.
   - LED2 off → wrong magnetometer type. Check the chip marking; HMC5883L needs `MAG_TYPE = 1` in `top/top_cubesat.sv`. Some cheap "HMC5883L" boards actually carry a QMC5883L (address 0x0D).
 - Still cube: `ax, ay ≈ 0`, `az ≈ +16384`, gyro within a few hundred counts, roll/pitch ≈ 0, `acc_roll` ≈ `roll`.
 - Axes check, exactly as in `docs/hardware.md` step 3. If an axis is wrong, fix the sign/axis in the RTL (and the dashboard `SIGN` constants only for display problems), add the case to the testbench, and note it in the docs.
