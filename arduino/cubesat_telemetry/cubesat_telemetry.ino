@@ -5,7 +5,7 @@
 // Libs   : none (only WiFi + WebServer that come with the ESP32 core)
 // Wiring : FPGA Pmod JA1 -> Nano D0 (RX0),  FPGA GND -> Nano GND
 //          Motor driver L9110S (dual H-bridge module):
-//            D2 -> A-IA   D3 -> A-IB     (motor A = wheel A, yaw)
+//            D9 -> A-IA   D8 -> A-IB     (motor A = wheel A, yaw)
 //            D4 -> B-IA   D5 -> B-IB     (motor B = wheel B, roll)
 //
 // Motors:
@@ -44,7 +44,7 @@ const char *AP_PASS   = "cubesat123";    // at least 8 characters
 const uint32_t FPGA_BAUD = 115200;
 
 // motor driver pins and PWM
-const int PIN_A_IA = D2, PIN_A_IB = D3;    // L9110 motor A inputs
+const int PIN_A_IA = D9, PIN_A_IB = D8;    // L9110 motor A inputs
 const int PIN_B_IA = D4, PIN_B_IB = D5;    // L9110 motor B inputs
 const uint32_t PWM_HZ   = 20000;   // 20 kHz: above hearing, no motor whine
 const int      PWM_BITS = 10;      // duty 0..1023 (cmd 0..4095 is divided by 4)

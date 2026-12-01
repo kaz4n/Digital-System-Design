@@ -28,8 +28,8 @@ Driver: **L9110S** dual H-bridge module. It has no enable pin: each motor has tw
 
 | Nano pin | L9110S pin | Meaning |
 |---|---|---|
-| D2 | A-IA (A-1A) | wheel A (yaw), forward PWM |
-| D3 | A-IB (A-1B) | wheel A (yaw), backward PWM |
+| D9 | A-IA (A-1A) | wheel A (yaw), forward PWM |
+| D8 | A-IB (A-1B) | wheel A (yaw), backward PWM |
 | D4 | B-IA (B-1A) | wheel B (roll), forward PWM |
 | D5 | B-IB (B-1B) | wheel B (roll), backward PWM |
 | GND | GND | common ground |
@@ -76,7 +76,7 @@ V = 3.3 × 10k / (37k + R_LDR). The LDR's resistance **drops** as light increase
 | Nano pin | Connect to |
 |---|---|
 | D0 (RX0) | JA pin 1 (UART TX from FPGA) |
-| D2 … D5 | L9110S motor inputs (see above) |
+| D9, D8, D4, D5 | L9110S motor inputs (see above) |
 | GND | JA GND |
 | USB-C | laptop (power + Serial Monitor) |
 
@@ -108,7 +108,7 @@ V = 3.3 × 10k / (37k + R_LDR). The LDR's resistance **drops** as light increase
 3. **Axes check:** tilt the right side (+X face) **down**. Pitch changes, and roll should stay near 0. Tip the +Y side down: roll changes. Turn the cube counter-clockwise seen from above: yaw goes **up**. If the 3D cube on the page turns the wrong way, flip the sign in `SIGN` at the top of the dashboard's script.
 4. **Light:** cover the LDR, then shine a torch on it. The bar should move. If it stays at 0, check the wiring to JXADC pin 1/7.
 5. **Motors, one wheel at a time,** with the cube hanging from a string or sitting on a turntable:
-   - First with the motor battery **unplugged**: turn SW0 on and tilt/turn the cube. PWM must appear on D2 on one side of the target and on D3 on the other side (an LED + 1 kΩ from each pin to GND shows it). Pull the JA1 wire: everything must switch off within 0.2 s. Then plug in the battery.
+   - First with the motor battery **unplugged**: turn SW0 on and tilt/turn the cube. PWM must appear on D9 on one side of the target and on D8 on the other side (an LED + 1 kΩ from each pin to GND shows it). Pull the JA1 wire: everything must switch off within 0.2 s. Then plug in the battery.
    - SW7..4 = `0010` (Kp = 32), SW11..8 = `0000` (Kd = 0). Press BTNC to set the target, then turn on SW0.
    - Rotate the cube by hand: the wheel should spin so that the cube is pushed **back**. If it pushes the cube further away, turn SW2 on (invert).
    - Increase Kp until it returns quickly. Then add Kd (start with `0001`) until it stops swinging back and forth.
