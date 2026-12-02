@@ -7,6 +7,7 @@
 //   bus B: MPU6050 only          (MAG_TYPE = 1)             -> mag_ok must be 0
 //   bus C: HMC5883L only         (MAG_TYPE = 1)             -> mpu_ok must be 0,
 //                                                              HMC byte order checked
+//   bus D: MPU6050 + QMC5883P   (MAG_TYPE = 2)             -> 0x2C, data at 0x01
 // Checks: init registers were written, sensor values decoded correctly,
 // ok-flags correct.
 // ============================================================================
@@ -62,6 +63,20 @@ module tb_sensor_reader;
     .temp(c_t), .mx(c_mx), .my(c_my), .mz(c_mz), .mpu_ok(c_mpu_ok), .mag_ok(c_mag_ok));
   i2c_slave_model #(.ADDR(7'h1E)) hmc_c (.scl(c_scl), .sda(c_sda), .sda_low(c_mag_low));
 
+  // ---------------------------------------------------------------- bus D
+  logic d_scl_low, d_sda_low, d_mpu_low, d_mag_low;
+  wire  d_scl = ~d_scl_low;
+  wire  d_sda = ~(d_sda_low | d_mpu_low | d_mag_low);
+  logic d_valid, d_mpu_ok, d_mag_ok;
+  logic signed [15:0] d_ax, d_ay, d_az, d_gx, d_gy, d_gz, d_t, d_mx, d_my, d_mz;
+
+  sensor_reader #(.CLK_HZ(CLK_HZ), .I2C_HZ(400_000), .SAMPLE_HZ(1000), .STARTUP_MS(1), .MAG_TYPE(2)) rd_d (
+    .clk, .reset, .scl_low(d_scl_low), .sda_low(d_sda_low), .sda_in(d_sda),
+    .sample_valid(d_valid), .ax(d_ax), .ay(d_ay), .az(d_az), .gx(d_gx), .gy(d_gy), .gz(d_gz),
+    .temp(d_t), .mx(d_mx), .my(d_my), .mz(d_mz), .mpu_ok(d_mpu_ok), .mag_ok(d_mag_ok));
+  i2c_slave_model #(.ADDR(7'h68)) mpu_d (.scl(d_scl), .sda(d_sda), .sda_low(d_mpu_low));
+  i2c_slave_model #(.ADDR(7'h2C)) qmcp_d (.scl(d_scl), .sda(d_sda), .sda_low(d_mag_low));
+
   // ---------------------------------------------------------------- stimulus
 
   initial begin
@@ -89,6 +104,12 @@ module tb_sensor_reader;
     {hmc_c.regs[5], hmc_c.regs[6]} = 16'h0202;      // mz
     {hmc_c.regs[7], hmc_c.regs[8]} = 16'h0303;      // my
 
+    // QMC5883P: X,Y,Z little-endian at 0x01
+    qmcp_d.regs[1] = 8'h22; qmcp_d.regs[2] = 8'h11;   // mx = 0x1122
+    qmcp_d.regs[3] = 8'h9C; qmcp_d.regs[4] = 8'hFF;   // my = -100
+    qmcp_d.regs[5] = 8'h07; qmcp_d.regs[6] = 8'h00;   // mz = 7
+    mpu_d.regs[8'h6B] = 8'h40;
+
     repeat (10) @(posedge clk);
     reset = 0;
 
@@ -97,6 +118,7 @@ module tb_sensor_reader;
       begin repeat (2) @(posedge a_valid); end
       begin repeat (2) @(posedge b_valid); end
       begin repeat (2) @(posedge c_valid); end
+      begin repeat (2) @(posedge d_valid); end
     join
     @(posedge clk);
 
@@ -119,6 +141,11 @@ module tb_sensor_reader;
     check(!c_mpu_ok && c_mag_ok, "mpu_ok = 0, mag_ok = 1 (no MPU)");
     check(hmc_c.regs[8'h02] == 8'h00 && hmc_c.regs[8'h00] == 8'h18, "HMC init registers written");
     check(c_mx == 16'h0101 && c_mz == 16'h0202 && c_my == 16'h0303, "HMC mag decoded (X,Z,Y big-endian)");
+
+    $display("--- bus D: MPU6050 + QMC5883P");
+    check(d_mpu_ok && d_mag_ok, "mpu_ok and mag_ok are 1 (QMC5883P at 0x2C)");
+    check(qmcp_d.regs[8'h0B] == 8'h08 && qmcp_d.regs[8'h0A] == 8'hCF, "QMC5883P init: 0x0B = 0x08, 0x0A = 0xCF");
+    check(d_mx == 16'sh1122 && d_my == -16'sd100 && d_mz == 16'sd7, "QMC5883P mag x/y/z decoded (from 0x01)");
 
     $display("--------------------------------------------");
     if (errors == 0) $display("PASS: sensor_reader");

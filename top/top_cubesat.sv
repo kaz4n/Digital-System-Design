@@ -7,7 +7,7 @@
 //   JXADC   : 1 = XA1_P (LDR divider), 7 = XA1_N (GND)
 // ============================================================================
 module top_cubesat #(
-    parameter int MAG_TYPE = 0          // 0 = QMC5883L, 1 = HMC5883L
+    parameter int MAG_TYPE = 2          // 0 = QMC5883L, 1 = HMC5883L, 2 = QMC5883P (ours, address 0x2C)
 ) (
     input  logic        CLK100MHZ,
     input  logic        CPU_RESETN,      // active low

@@ -19,6 +19,7 @@ Pmod pin numbering (looking at the connector): top row `1 2 3 4 GND 3V3`, bottom
 - **Our board is really an MPU6500** (WHO_AM_I = 0x70, not 0x68). Same address 0x68 and same raw register layout, so the design works unchanged; only the temperature formula differs: °C = temp / 333.87 + 21.
 - **Bring-up note:** with all modules on the bus, nothing answered (no ACK at any address, though the pull-ups were there). With the MPU alone on JA2/JA3 it works. Add the magnetometer back on its own and re-check before connecting anything else.
 - MPU6050 **AD0 pin → GND** (or leave it open, most boards pull it down) → address 0x68.
+- **Our magnetometer is a QMC5883P** (it answers at address **0x2C**, found with `diag/i2c_scan.sv`). That is `MAG_TYPE = 2`, now the default in [top/top_cubesat.sv](../top/top_cubesat.sv).
 - **Magnetometer chip:** read the markings on the little chip. "DA 5883" / "QMC5883L" → `MAG_TYPE = 0` (default). "L883" / "HMC5883L" → set `MAG_TYPE = 1` in [top/top_cubesat.sv](../top/top_cubesat.sv).
 - Mount the magnetometer with **its X/Y axes pointing the same way as the MPU6050's X/Y** (the arrows printed on the boards). Keep it a few cm away from the motors: their magnets disturb it.
 

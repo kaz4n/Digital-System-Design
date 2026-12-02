@@ -15,6 +15,7 @@
 // Magnetometer chips (set MAG_TYPE):
 //   0 = QMC5883L  (address 0x0D, most "GY-271" boards sold today)
 //   1 = HMC5883L  (address 0x1E, the original Honeywell chip)
+//   2 = QMC5883P  (address 0x2C, newer QMC chip; our board has this one)
 //
 // One "transaction" = list of i2c_master commands:
 //   register write: START, addr+W, reg, value, STOP
@@ -46,14 +47,18 @@ module sensor_reader #(
 
   // ------------------------------------------------------------ constants
   localparam logic [6:0] MPU_ADDR = 7'h68;
-  localparam logic [6:0] MAG_ADDR = (MAG_TYPE == 0) ? 7'h0D : 7'h1E;
+  //                                         QMC5883L      HMC5883L      QMC5883P
+  localparam logic [6:0] MAG_ADDR      = (MAG_TYPE == 0) ? 7'h0D : (MAG_TYPE == 1) ? 7'h1E : 7'h2C;
 
   // magnetometer setup writes and where its data starts
-  localparam logic [7:0] MAG_INIT1_REG = (MAG_TYPE == 0) ? 8'h0B : 8'h00;
-  localparam logic [7:0] MAG_INIT1_VAL = (MAG_TYPE == 0) ? 8'h01 : 8'h18; // QMC: set/reset period | HMC: 75 Hz
-  localparam logic [7:0] MAG_INIT2_REG = (MAG_TYPE == 0) ? 8'h09 : 8'h02;
-  localparam logic [7:0] MAG_INIT2_VAL = (MAG_TYPE == 0) ? 8'h1D : 8'h00; // QMC: continuous 200 Hz 8 G | HMC: continuous
-  localparam logic [7:0] MAG_DATA_REG  = (MAG_TYPE == 0) ? 8'h00 : 8'h03;
+  //   QMC5883L: 0x0B = 0x01 set/reset period,      0x09 = 0x1D continuous 200 Hz 8 G
+  //   HMC5883L: 0x00 = 0x18 75 Hz,                  0x02 = 0x00 continuous
+  //   QMC5883P: 0x0B = 0x08 8 G range, set/reset on, 0x0A = 0xCF continuous 200 Hz
+  localparam logic [7:0] MAG_INIT1_REG = (MAG_TYPE == 0) ? 8'h0B : (MAG_TYPE == 1) ? 8'h00 : 8'h0B;
+  localparam logic [7:0] MAG_INIT1_VAL = (MAG_TYPE == 0) ? 8'h01 : (MAG_TYPE == 1) ? 8'h18 : 8'h08;
+  localparam logic [7:0] MAG_INIT2_REG = (MAG_TYPE == 0) ? 8'h09 : (MAG_TYPE == 1) ? 8'h02 : 8'h0A;
+  localparam logic [7:0] MAG_INIT2_VAL = (MAG_TYPE == 0) ? 8'h1D : (MAG_TYPE == 1) ? 8'h00 : 8'hCF;
+  localparam logic [7:0] MAG_DATA_REG  = (MAG_TYPE == 0) ? 8'h00 : (MAG_TYPE == 1) ? 8'h03 : 8'h01;
 
   localparam logic [2:0] CMD_START = 3'd1;
   localparam logic [2:0] CMD_WRITE = 3'd2;
@@ -224,8 +229,8 @@ module sensor_reader #(
           end
           JOB_MAG_READ : begin
             if (addr_acked) begin
-              if (MAG_TYPE == 0) begin
-                // QMC5883L: X, Y, Z, little-endian (low byte first)
+              if (MAG_TYPE != 1) begin
+                // QMC5883L / QMC5883P: X, Y, Z, little-endian (low byte first)
                 mx <= {buf_mem[1], buf_mem[0]};
                 my <= {buf_mem[3], buf_mem[2]};
                 mz <= {buf_mem[5], buf_mem[4]};
