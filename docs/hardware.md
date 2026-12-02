@@ -86,6 +86,8 @@ V = 3.3 × 10k / (25k + R_LDR). The LDR's resistance **drops** as light increase
 | GND | JA GND |
 | USB-C | laptop (power + Serial Monitor) |
 
+- **Serial Monitor silent after an upload?** The sketch is running; the Nano ESP32's USB serial sometimes stays mute after a DFU upload (seen here on every other upload). Upload again, or unplug and replug the USB cable.
+
 ## Board controls
 
 | Control | Function |

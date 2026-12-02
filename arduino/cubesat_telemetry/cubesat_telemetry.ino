@@ -195,7 +195,7 @@ void startWifi() {
 
 // ---------------------------------------------------------------- main
 void setup() {
-  Serial.begin(115200);                           // before the PWM setup, or the USB serial stays silent
+  Serial.begin(115200);
   motorsSetup();                                  // driver pins low = motors off
   Serial1.setRxBufferSize(1024);
   Serial1.begin(FPGA_BAUD, SERIAL_8N1, D0, D1);   // RX = D0 (from FPGA), TX = D1 unused
@@ -218,10 +218,21 @@ void loop() {
     rateMs = millis();
     frameRate = framesThisSecond;
     framesThisSecond = 0;
-    if (haveFrame)
+    if (haveFrame) {
       Serial.printf("frames/s %lu  ok %lu  bad %lu  roll %.1f pitch %.1f yaw %.1f  light %d\n",
                     (unsigned long)frameRate, (unsigned long)framesOk, (unsigned long)framesBad,
                     words[W_ROLL] / 128.0f, words[W_PITCH] / 128.0f, words[W_YAW] / 128.0f, words[W_LIGHT]);
+      // what the motor driver gets right now (which input has PWM, duty 0..1023)
+      uint16_t st = (uint16_t)words[W_STATUS];
+      bool fresh = (millis() - lastFrameMs) < MOTOR_TIMEOUT_MS;
+      bool enA = fresh && ((st >> 3) & 1), enB = fresh && ((st >> 4) & 1);
+      int16_t ca = enA ? words[W_CMD_A] : 0, cb = enB ? words[W_CMD_B] : 0;
+      Serial.printf("  motors: A %s cmd %5d -> %s duty %4d   B %s cmd %5d -> %s duty %4d\n",
+                    enA ? "on " : "off", words[W_CMD_A], ca > 0 ? "D9(IA)" : ca < 0 ? "D8(IB)" : "none  ",
+                    (ca < 0 ? -ca : ca) >> (12 - PWM_BITS),
+                    enB ? "on " : "off", words[W_CMD_B], cb > 0 ? "D4(IA)" : cb < 0 ? "D5(IB)" : "none  ",
+                    (cb < 0 ? -cb : cb) >> (12 - PWM_BITS));
+    }
     else
       Serial.println("no frames from FPGA yet (wiring? GND? FPGA programmed?)");
   }
