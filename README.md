@@ -74,6 +74,7 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 | SW2 / SW3 | invert wheel A / B |
 | SW7..4 | Kp (×16 per degree) |
 | SW11..8 | Kd (×4 per °/s) |
+| SW15..13 | 7-segment display: 000 roll `r`, 001 pitch `P`, 010 yaw `Y`, 011 light `L`, 100 wheel A `A`, 101 wheel B `b`, 110 target roll `t`, 111 compass `C` (angles in degrees, 0.1 steps) |
 | LED0 heartbeat · LED1 MPU ok · LED2 mag ok · LED3 calibrating · LED4/5 wheels · LED15..8 light | |
 
 ## What has been verified and what hasn't

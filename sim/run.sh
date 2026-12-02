@@ -18,7 +18,7 @@ UART_FILES=("$UART/uart_transmitter.sv" "$UART/UART_TX.sv" "$UART/UART_BAUD_GENE
 I2C_FILES=("$ROOT/I2C/i2c_master.sv" "$ROOT/I2C/sensor_reader.sv")
 ATT_FILES=("$ROOT/Attitude/cordic_atan2.sv" "$ROOT/Attitude/attitude_filter.sv")
 MOTOR_FILES=("$ROOT/Motor/attitude_controller.sv")
-TOP_FILES=("$ROOT/XADC/light_sensor.sv" "$ROOT/Telemetry/telemetry_framer.sv" "$ROOT/top/cubesat_core.sv")
+TOP_FILES=("$ROOT/XADC/light_sensor.sv" "$ROOT/Telemetry/telemetry_framer.sv" "$ROOT/Display/seven_seg_display.sv" "$ROOT/top/cubesat_core.sv")
 
 run_test() {
   local name="$1"; shift
@@ -38,9 +38,10 @@ case "${1:-all}" in
   cordic)   run_test cordic   tb_cordic           "$SIM/tb_cordic.sv" "$ROOT/Attitude/cordic_atan2.sv" ;;
   attitude) run_test attitude tb_attitude         "$SIM/tb_attitude.sv" "${ATT_FILES[@]}" "${FX_FILES[@]}" ;;
   motor)    run_test motor    tb_motor            "$SIM/tb_motor.sv" "${MOTOR_FILES[@]}" "${FX_FILES[@]}" ;;
+  display)  run_test display  tb_display          "$SIM/tb_display.sv" "$ROOT/Display/seven_seg_display.sv" ;;
   framer)   run_test framer   tb_framer           "$SIM/tb_framer.sv" "$ROOT/Telemetry/telemetry_framer.sv" "${UART_FILES[@]}" ;;
   top)      TRACE=" " run_test top      tb_top              "$SIM/tb_top.sv" "$SIM/i2c_slave_model.sv" "${TOP_FILES[@]}" \
                               "${I2C_FILES[@]}" "${ATT_FILES[@]}" "${MOTOR_FILES[@]}" "${UART_FILES[@]}" "${FX_FILES[@]}" ;;
-  all)      for t in uart sensor cordic attitude motor framer top; do bash "$0" "$t"; done ;;
-  *)        echo "unknown test '$1' (uart sensor cordic attitude motor framer top all)"; exit 1 ;;
+  all)      for t in uart sensor cordic attitude motor framer display top; do bash "$0" "$t"; done ;;
+  *)        echo "unknown test '$1' (uart sensor cordic attitude motor framer display top all)"; exit 1 ;;
 esac

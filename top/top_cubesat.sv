@@ -14,6 +14,9 @@ module top_cubesat #(
     input  logic [15:0] SW,
     input  logic        BTNC, BTNU,
     output logic [15:0] LED,
+    output logic [6:0]  SEG,             // 7-segment: CA..CG (SEG[0] = CA), active low
+    output logic        DP,
+    output logic [7:0]  AN,
 
     output logic        UART_RXD_OUT,    // copy of the telemetry to the USB-UART (laptop)
     output logic        ja_uart_tx,
@@ -42,7 +45,8 @@ module top_cubesat #(
     .sw(SW), .btn_set_target(BTNC), .btn_recal(BTNU), .led(LED),
     .scl_low, .sda_low, .sda_in(ja_i2c_sda),
     .vauxp3, .vauxn3,
-    .uart_tx
+    .uart_tx,
+    .seg(SEG), .dp(DP), .an(AN)
   );
 
   // open drain: drive 0 or let go (the pull-up resistors make it 1)

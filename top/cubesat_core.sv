@@ -16,6 +16,7 @@
 //   SW[1]    enable wheel B (roll)         SW[3]  invert wheel B direction
 //   SW[7:4]  Kp select (Kp = SW*16 per deg)
 //   SW[11:8] Kd select (Kd = SW*4 per deg/s)
+//   SW[15:13] what the 7-segment display shows (see Display/seven_seg_display.sv)
 //   BTNC     target = current orientation ("hold this attitude")
 //   BTNU     recalibrate the gyro (keep the cube still for ~1.3 s)
 // The target is also set automatically when calibration finishes.
@@ -45,7 +46,12 @@ module cubesat_core #(
     input  logic        vauxp3, vauxn3,
 
     // UART to ESP32 (telemetry, including the wheel commands)
-    output logic        uart_tx
+    output logic        uart_tx,
+
+    // 8-digit 7-segment display (active low)
+    output logic [6:0]  seg,
+    output logic        dp,
+    output logic [7:0]  an
 );
 
   // ---------------------------------------------------------------- inputs
@@ -173,6 +179,13 @@ module cubesat_core #(
 
   uart_transmitter #(.CLK_HZ(CLK_HZ), .BAUD(BAUD)) u_uart (
     .clk, .reset, .data(tx_data), .valid(tx_valid), .ready(tx_ready), .tx(uart_tx));
+
+  // ---------------------------------------------------------------- 7-segment display
+  seven_seg_display #(.CLK_HZ(CLK_HZ)) u_display (
+    .clk, .reset, .sel(sw_s[15:13]),
+    .roll_q7, .pitch_q7, .yaw_q7, .target_roll_q7, .mag_yaw_q7,
+    .light, .cmd_a, .cmd_b,
+    .seg, .dp, .an);
 
   // ---------------------------------------------------------------- LEDs
   logic [25:0] blink;

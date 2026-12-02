@@ -31,6 +31,7 @@ if {$design eq "step1"} {
     "$root/Attitude/attitude_filter.sv" \
     "$root/Motor/attitude_controller.sv" \
     "$root/Telemetry/telemetry_framer.sv" \
+    "$root/Display/seven_seg_display.sv" \
     "$root/top/cubesat_core.sv" \
     "$root/top/top_cubesat.sv"]]
   set xdc   "$root/constraints/nexys_a7.xdc"

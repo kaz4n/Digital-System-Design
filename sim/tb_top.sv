@@ -34,7 +34,8 @@ module tb_top;
   cubesat_core #(.CLK_HZ(CLK_HZ), .BAUD(BAUD), .I2C_HZ(1_000_000), .SAMPLE_HZ(1000),
                  .TELEM_HZ(50), .STARTUP_MS(1), .MAG_TYPE(0), .CAL_LOG2(4)) dut (
     .clk, .reset, .sw, .btn_set_target(btn_set), .btn_recal(btn_recal), .led,
-    .scl_low, .sda_low, .sda_in(sda), .vauxp3(1'b0), .vauxn3(1'b0), .uart_tx);
+    .scl_low, .sda_low, .sda_in(sda), .vauxp3(1'b0), .vauxn3(1'b0), .uart_tx,
+    .seg(), .dp(), .an());
 
   i2c_slave_model #(.ADDR(7'h68)) mpu (.scl, .sda, .sda_low(mpu_low));
   i2c_slave_model #(.ADDR(7'h0D)) qmc (.scl, .sda, .sda_low(mag_low));
