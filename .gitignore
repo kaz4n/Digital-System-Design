@@ -17,3 +17,4 @@ obj_dir/
 vivado/build_*/
 sim/build/
 vivado/i2c_scan_*.xdc
+__pycache__/
