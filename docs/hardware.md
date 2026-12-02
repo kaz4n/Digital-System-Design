@@ -20,6 +20,7 @@ Pmod pin numbering (looking at the connector): top row `1 2 3 4 GND 3V3`, bottom
 - **Bring-up note:** with all modules on the bus, nothing answered (no ACK at any address, though the pull-ups were there). With the MPU alone on JA2/JA3 it works. Add the magnetometer back on its own and re-check before connecting anything else.
 - MPU6050 **AD0 pin → GND** (or leave it open, most boards pull it down) → address 0x68.
 - **Our magnetometer is a QMC5883P** (it answers at address **0x2C**, found with `diag/i2c_scan.sv`). That is `MAG_TYPE = 2`, now the default in [top/top_cubesat.sv](../top/top_cubesat.sv).
+- **Sensor orientation on our breadboard** (seen from above, row 1 at the top, both with their pins on the right): MPU X → left, Y → down; magnetometer X → up, Y → left; both Z up. The magnetometer is turned 90° relative to the MPU, so `top_cubesat` sets `MAG_ROT90 = 1` and the core turns its X/Y into the MPU's axes before computing the heading. If you remount a sensor, update this.
 - **Magnetometer chip:** read the markings on the little chip. "DA 5883" / "QMC5883L" → `MAG_TYPE = 0` (default). "L883" / "HMC5883L" → set `MAG_TYPE = 1` in [top/top_cubesat.sv](../top/top_cubesat.sv).
 - Mount the magnetometer with **its X/Y axes pointing the same way as the MPU6050's X/Y** (the arrows printed on the boards). Keep it a few cm away from the motors: their magnets disturb it.
 

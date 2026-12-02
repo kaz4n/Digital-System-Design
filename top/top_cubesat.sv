@@ -40,7 +40,7 @@ module top_cubesat #(
   logic [1:0] rst_sync;
   always_ff @(posedge clk) rst_sync <= {rst_sync[0], ~CPU_RESETN};
 
-  cubesat_core #(.CLK_HZ(SYS_HZ), .MAG_TYPE(MAG_TYPE)) u_core (
+  cubesat_core #(.CLK_HZ(SYS_HZ), .MAG_TYPE(MAG_TYPE), .MAG_ROT90(1'b1)) u_core (   // magnetometer is turned 90 deg on our breadboard
     .clk(clk), .reset(rst_sync[1]),
     .sw(SW), .btn_set_target(BTNC), .btn_recal(BTNU), .led(LED),
     .scl_low, .sda_low, .sda_in(ja_i2c_sda),

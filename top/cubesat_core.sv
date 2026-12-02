@@ -30,7 +30,8 @@ module cubesat_core #(
     parameter int SAMPLE_HZ  = 200,
     parameter int TELEM_HZ   = 50,
     parameter int STARTUP_MS = 100,
-    parameter int MAG_TYPE   = 0,      // 0 = QMC5883L, 1 = HMC5883L
+    parameter int MAG_TYPE   = 0,      // 0 = QMC5883L, 1 = HMC5883L, 2 = QMC5883P
+    parameter bit MAG_ROT90  = 0,      // 1 = magnetometer turned 90 deg vs the MPU (see below)
     parameter int CAL_LOG2   = 8
 ) (
     input  logic        clk, reset,
@@ -85,9 +86,19 @@ module cubesat_core #(
   logic signed [16:0] rate_x, rate_y, rate_z;
   logic signed [15:0] roll_q7, pitch_q7, yaw_q7, acc_roll_q7, acc_pitch_q7, mag_yaw_q7;
 
+  // The filter needs the magnetometer axes to point the same way as the MPU's.
+  // On our breadboard (seen from above, row 1 at the top) the MPU's X points
+  // left and Y down, but the magnetometer's X points up and Y left:
+  //   magnetometer Y = MPU X   ->  mx (MPU frame) =  my (raw)
+  //   magnetometer X = -MPU Y  ->  my (MPU frame) = -mx (raw)
+  // Telemetry keeps sending the raw values.
+  logic signed [15:0] mx_body, my_body;
+  assign mx_body = MAG_ROT90 ? my       : mx;
+  assign my_body = MAG_ROT90 ? 16'(-mx) : my;
+
   attitude_filter #(.SAMPLE_HZ(SAMPLE_HZ), .CAL_LOG2(CAL_LOG2)) u_att (
     .clk, .reset, .recal(recal_pulse),
-    .sample_valid, .ax, .ay, .az, .gx, .gy, .gz, .mx, .my, .mz, .mpu_ok, .mag_ok,
+    .sample_valid, .ax, .ay, .az, .gx, .gy, .gz, .mx(mx_body), .my(my_body), .mz, .mpu_ok, .mag_ok,
     .out_valid(att_valid), .calibrating,
     .roll, .pitch, .yaw, .acc_roll, .acc_pitch, .mag_yaw, .rate_x, .rate_y, .rate_z,
     .roll_q7, .pitch_q7, .yaw_q7, .acc_roll_q7, .acc_pitch_q7, .mag_yaw_q7);
