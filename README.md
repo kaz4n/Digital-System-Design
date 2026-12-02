@@ -81,12 +81,14 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 
 | | Status |
 |---|---|
-| Every FPGA block | self-checking testbench, PASS (Verilator 5.048) |
+| Every FPGA block | self-checking testbench, PASS (Verilator 5.48, 8 testbenches incl. the 7-segment display) |
 | Whole FPGA design | system test: I²C device models → filter → controller → UART frames decoded and checked |
 | Your fixed-point modules | checked against real arithmetic in every configuration the design uses (2000 random vectors each) |
-| Synthesis | Yosys `synth_xilinx` for Artix-7: ~3.1k LUT, 1.6k FF, 12 DSP, 1 XADC (~5 % of the A7-100T) |
-| ESP32 sketch | frame parser, JSON and motor output (duty, direction, enable bits, 200 ms failsafe) tested on the PC with stand-in headers; **not yet compiled with the real ESP32 core** |
-| Dashboard | demo mode checked in a browser, including the 3D cube's rotation directions |
-| **Not yet done** | Vivado build, anything on real hardware, motor gains (need tuning on the real cube) |
+| Vivado 2025.2 build | A7-100T, **25 MHz system clock** (100 MHz / 4), timing met (WNS ≈ +8 ns), no critical warnings |
+| Hardware: UART | step 1 counter and full telemetry: 50 frames/s, 0 checksum errors, on the USB-UART and on the ESP32 (JA1 → D0) |
+| Hardware: sensors | MPU6500 (WHO_AM_I 0x70) and QMC5883P magnetometer (0x2C) on SDA = JA2, SCL = JA3; roll / pitch / yaw follow the board |
+| Hardware: light | LDR divider on JXADC: ≈ 900 in room light, ≈ 60 covered, up to 3470 bright |
+| Hardware: ESP32 | sketch compiled with the real core (arduino:esp32 2.0.18), flashed, receives every frame |
+| **Not yet done** | web dashboard checked on the real board, motors (Phase 6), motor gain tuning |
 
-Defaults assumed (easy to change): **QMC5883L** magnetometer (`MAG_TYPE`), an **L9110S** motor driver on the ESP32, wheel A = yaw axis, wheel B = roll axis.
+Defaults (easy to change): **QMC5883P** magnetometer (`MAG_TYPE = 2`, mounted 90° to the MPU: `MAG_ROT90`), an **L9110S** motor driver on the ESP32, wheel A = yaw axis, wheel B = roll axis.
