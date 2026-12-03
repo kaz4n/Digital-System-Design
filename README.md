@@ -40,7 +40,7 @@ Only the sensors are wired to the FPGA. The FPGA does all the maths, including t
 
 ## Quick start
 
-**1. Simulate (Ubuntu or WSL, needs Verilator ≥ 5):**
+**1. Simulate (Ubuntu or WSL, needs Verilator ≥ 5, e.g. the oss-cad-suite release in ~/tools):**
 ```bash
 bash sim/run.sh all        # 11 testbenches, each prints PASS/FAIL
 bash sim/run.sh top        # just the whole-system test (~1 min)
@@ -62,8 +62,9 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 
 **4. ESP32:**
 - Open `arduino/cubesat_telemetry/cubesat_telemetry.ino` in the Arduino IDE, board "Arduino Nano ESP32", and upload. It also drives the motors (stops them if the FPGA goes silent for 200 ms).
-- Join the Wi-Fi **CubeSat-FPGA** (password `cubesat123`) and open **http://192.168.4.1**.
-- Or put your own network in `WIFI_SSID` / `WIFI_PASS`; the IP is printed on Serial Monitor.
+- Libraries: `arduino-cli lib install PubSubClient`. Copy `secrets.example.h` to `secrets.h` (git-ignored) with your Wi-Fi and the broker IP.
+- MQTT broker on the laptop: see [docs/mqtt.md](docs/mqtt.md). Topic `ccen408/cubesat/telemetry`.
+- Dashboard: the ESP32's IP (Serial Monitor), or join **CubeSat-FPGA** (password `cubesat123`) and open **http://192.168.4.1**.
 
 **Dashboard without hardware:** open `arduino/cubesat_telemetry/dashboard.html` straight from disk and it runs on demo data. After editing it, run `python3 make_dashboard_h.py` to regenerate `dashboard.h`.
 
@@ -81,18 +82,22 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 | SW15..13 | 7-segment display: 000 roll `r`, 001 pitch `P`, 010 yaw `Y`, 011 light `L`, 100 wheel A `A`, 101 wheel B `b`, 110 target roll `t`, 111 compass `C` (angles in degrees, 0.1 steps) |
 | LED0 heartbeat · LED1 MPU ok · LED2 mag ok · LED3 calibrating · LED4/5 wheels · LED6 SUN · LED7 tilt alarm · LED15..8 light | |
 
-## What has been verified and what hasn't
+## What has been verified
+
+All numbers come from logs in `docs/evidence/` made by the scripts in `tools/` (report: `docs/final/CCEN408_Report.docx`).
 
 | | Status |
 |---|---|
-| Every FPGA block | self-checking testbench, PASS (Verilator 5.48, 8 testbenches incl. the 7-segment display) |
-| Whole FPGA design | system test: I²C device models → filter → controller → UART frames decoded and checked |
-| Your fixed-point modules | checked against real arithmetic in every configuration the design uses (2000 random vectors each) |
-| Vivado 2025.2 build | A7-100T, **25 MHz system clock** (100 MHz / 4), timing met (WNS ≈ +8 ns), no critical warnings |
-| Hardware: UART | step 1 counter and full telemetry: 50 frames/s, 0 checksum errors, on the USB-UART and on the ESP32 (JA1 → D0) |
-| Hardware: sensors | MPU6500 (WHO_AM_I 0x70) and QMC5883P magnetometer (0x2C) on SDA = JA2, SCL = JA3; roll / pitch / yaw follow the board |
-| Hardware: light | LDR divider on JXADC: ≈ 900 in room light, ≈ 60 covered, up to 3470 bright |
-| Hardware: ESP32 | sketch compiled with the real core (arduino:esp32 2.0.18), flashed, receives every frame |
-| **Not yet done** | web dashboard checked on the real board, motors (Phase 6), motor gain tuning |
+| Simulation | 12 self-checking testbenches PASS (`bash sim/run.sh all`, Verilator 5.055): UART, I²C reader, CORDIC, filter, PD controller, XADC path, FSMs, DAC (DA2 timing + PWM), fault monitor, CRC-8 framer, display, whole system |
+| Vivado 2025.2 build | A7-100T, 25 MHz, WNS +8.16 ns, 0 critical warnings, 4.4k LUT / 2.5k FF / 18 DSP |
+| XADC | 1000 samples/s (`sample_valid`, FPGA counter + ILA 1000.0 µs), 18 601 conversions/s per channel |
+| DAC | 1000 updates/s, PWM 6.10 kHz; loop-back on VAUX10 and ESP32 ADC agree within 3.6 % |
+| UART / CRC-8 | 0 lost frames out of 10 509 (two receivers); BTND/BTNL injection rejected; 10 host fault scenarios PASS |
+| Latency | IMU sample → ESP32 frame checked: 7.32 ms median, 7.44 ms max (2002 frames) |
+| MQTT | 2 Hz JSON, max interval 852 ms over 242 messages, none missing |
+| Fault detection | SW12 gyro-bias injection on the board: ACC_DISAGREE after 0.5 s, wheel off, recovers |
+| Dashboard | live on the board (`docs/evidence/dashboard_live.png`) |
+| Reaction wheels | both driven with the restoring sign (100 % of frames), 45–70 % duty with friction compensation, watchdog stop on JA1 pull |
+| Still to do | oscilloscope captures (`docs/scope_checklist.md`) |
 
 Defaults (easy to change): **QMC5883P** magnetometer (`MAG_TYPE = 2`, mounted 90° to the MPU: `MAG_ROT90`), an **L9110S** motor driver on the ESP32, wheel A = yaw axis, wheel B = roll axis.

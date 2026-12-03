@@ -203,8 +203,8 @@ P("CubeSat Attitude Platform: Mixed-Signal FPGA Acquisition, Control and ESP32 T
   size=14, align=WD_ALIGN_PARAGRAPH.CENTER)
 P("Topic B equivalent (real-time attitude visualization and telemetry)", italic=True, size=11, align=WD_ALIGN_PARAGRAPH.CENTER)
 P()
-P("Team: [Member 1] · [Member 2] · [Member 3]", size=12, align=WD_ALIGN_PARAGRAPH.CENTER)
-P("Instructor: [Instructor name]", size=11, align=WD_ALIGN_PARAGRAPH.CENTER)
+P("Team: Tarek Alhafez · Abdulaziz Alameri · Yousef Alawadi", size=12, align=WD_ALIGN_PARAGRAPH.CENTER)
+P("Instructor: Prof. Hani Saleh", size=11, align=WD_ALIGN_PARAGRAPH.CENTER)
 P("Submitted: 4 December 2026", size=11, align=WD_ALIGN_PARAGRAPH.CENTER)
 P()
 P("Hardware: Digilent Nexys A7-100T (Artix-7 XC7A100T), Arduino Nano ESP32, MPU6500 IMU, QMC5883P magnetometer, "
@@ -241,9 +241,12 @@ T(["Topic B element", "Our implementation"], [
     ["Bounded angle to the Pmod DA2", "Roll ±90° → 0…4095 on a PWM DAC (approved substitution) + Pmod DA2 SPI driver on JC"],
     ["Timestamp/sequence, angle, auxiliary, status to the ESP32", "66-byte frame at 50 Hz with frame counter, roll, light, DAC code, status words, CRC-8"],
 ], widths=[6.5, 10.1], caption="Mapping of Topic B onto this project")
-P("**Approved substitution.** No Pmod DA2 was available, so the instructor approved a PWM DAC: a 12-bit, 6.1 kHz PWM with "
+P("**Approved substitution.** No Pmod DA2 was available, so the instructor, Prof. Hani Saleh, approved a PWM DAC: a 12-bit, 6.1 kHz PWM with "
   "an RC filter. The DA2 serial driver is still implemented and verified (simulation and on-chip logic analyzer), so a DA2 "
   "plugged into Pmod JC would output the same code.")
+P("**Approved advanced features.** Prof. Hani Saleh approved the four advanced features claimed here: web dashboard, "
+  "sensor fusion and fault detection, enhanced telemetry robustness, and reaction-wheel attitude control as the "
+  "team-proposed (custom) feature in place of one of the sample features.")
 
 # ------------------------------------------------------------------ 2 architecture
 H("2  Architecture and system partitioning")
@@ -576,13 +579,13 @@ T(["Step", "Command"], [
 
 # ------------------------------------------------------------------ 12 contributions
 H("12  Team contribution statement")
-P("Each member designed, verified and will defend the parts below (replace the placeholders with names):")
+P("Each member designed, verified and will defend the parts below:")
 T(["Member", "Responsibilities", "Evidence they present"], [
-    ["[Member 1]", "Sensors: I²C controller and sensor_reader, XADC sequencer and light_sensor, moving average, LDR/loop-back scaling, ILA set-up",
+    ["Tarek Alhafez", "Sensors: I²C controller and sensor_reader, XADC sequencer and light_sensor, moving average, LDR/loop-back scaling, ILA set-up",
      "tb_sensor_reader, tb_xadc, ILA I²C capture, scaling tables"],
-    ["[Member 2]", "Processing and actuation: complementary filter + CORDIC, fault monitor, hysteresis FSMs, PD controller, DAC (PWM + DA2), reaction wheels",
+    ["Abdulaziz Alameri", "Processing and actuation: complementary filter + CORDIC, fault monitor, hysteresis FSMs, PD controller, DAC (PWM + DA2), reaction wheels",
      "tb_attitude, tb_fault, tb_fsm, tb_dac, tb_motor, loop-back plot, wheel demo"],
-    ["[Member 3]", "Communication: UART, telemetry framer and CRC-8, ESP32 parser/firmware, MQTT, dashboard, robustness and latency tests",
+    ["Yousef Alawadi", "Communication: UART, telemetry framer and CRC-8, ESP32 parser/firmware, MQTT, dashboard, robustness and latency tests",
      "tb_framer, tb_top, fault injector, 10 000-frame test, latency, MQTT log, dashboard"],
 ], widths=[2.4, 8.4, 5.8], caption="Contributions", size=8.5)
 P("All members reviewed the integration (tb_top, hardware bring-up) and this report.")

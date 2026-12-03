@@ -37,7 +37,7 @@ Driver: **L9110S** dual H-bridge module. It has no enable pin: each motor has tw
 | D4 | B-IA (B-1A) | wheel B (roll), forward PWM |
 | D5 | B-IB (B-1B) | wheel B (roll), backward PWM |
 | GND | GND | common ground |
-| – | VCC | **motor battery +** (2.5–12 V), not the Nano |
+| – | VCC | **separate 5 V supply +** (our USB-C 5 V module), not the Nano or the Nexys |
 
 Motor A's two wires go to the module's motor A screw terminal, motor B's to motor B.
 
@@ -47,7 +47,9 @@ Motor A's two wires go to the module's motor A screw terminal, motor B's to moto
 | 0 | PWM | backward |
 | 0 | 0 | coast (off) |
 
-- The L9110S uses **one VCC for both logic and motors**: connect it to the motor battery (2.5–12 V, e.g. 2 AA/1 Li-ion cell for small 3–6 V motors). Never power the motors from the Nexys or the Nano. Battery minus, module GND, Nano GND and Nexys GND all connected together. 3.3 V inputs from the Nano are enough to switch it.
+- **Our setup:** a USB-C source feeding a small 5 V module; its + goes to the L9110S VCC only, its − to the L9110S GND and the Nano GND. The Nano itself is powered from its own USB-C (its VIN pin expects more than 5 V, so do not feed the 5 V module into VIN). The firmware caps the duty at 70 % and lifts every command above a small deadband to at least 45 % so the geared TT motors actually start (26 % did not move them).
+- Serial command `M` on the bridge firmware runs a motor self-test: A forward, A back, B forward, B back, 1.5 s each at 60 %.
+- The L9110S uses **one VCC for both logic and motors**: in general connect it to the motor supply (2.5–12 V, e.g. 2 AA/1 Li-ion cell for small 3–6 V motors). Never power the motors from the Nexys or the Nano. Battery minus, module GND, Nano GND and Nexys GND all connected together. 3.3 V inputs from the Nano are enough to switch it.
 - Each channel handles about **0.8 A** continuous. Small reaction-wheel motors are fine; a stalled big motor can overheat it.
 - If a wheel spins the wrong way, either swap its two motor wires or use the invert switch (SW2 for A, SW3 for B).
 - The ESP32 stops both wheels if no good telemetry frame arrives for 200 ms, and only drives a wheel while its enable switch (SW0/SW1) is on and the sensors are OK.

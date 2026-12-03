@@ -126,15 +126,15 @@ def notes(slide, s):
 s = prs.slides.add_slide(LAY["Title Slide Nega"])
 s.shapes.title.text = "CubeSat Attitude Platform"
 s.placeholders[1].text = "FPGA control + ESP32 telemetry · CCEN408"
-s.placeholders[10].text = "04 DECEMBER 2026 · [MEMBER 1] · [MEMBER 2] · [MEMBER 3]"
-notes(s, "[Member 1] (~20 s): Good morning. We built a small CubeSat whose attitude is measured, filtered and "
+s.placeholders[10].text = "04 DECEMBER 2026 · TAREK ALHAFEZ · ABDULAZIZ ALAMERI · YOUSEF ALAWADI"
+notes(s, "Tarek Alhafez (~20 s): Good morning. We built a small CubeSat whose attitude is measured, filtered and "
          "controlled entirely in the Nexys A7 FPGA, with an ESP32 for Wi-Fi telemetry. Topic B equivalent: real-time "
          "attitude visualization and telemetry, plus reaction wheels.")
 
 # ------------------------------------------------------------------ 2 problem + architecture
 s = new("Title Only", "Problem and architecture")
 pic(s, os.path.join(FIG, "architecture.png"), 0.75, 1.85, w=11.8)
-notes(s, "[Member 1] (~40 s): The brief asks for three layers: analog and digital I/O, a deterministic FPGA plane and "
+notes(s, "Tarek Alhafez (~40 s): The brief asks for three layers: analog and digital I/O, a deterministic FPGA plane and "
          "an ESP32 service plane linked by UART. Left: our sensors, an MPU6500 and a magnetometer on I2C, an LDR and a "
          "DAC loop-back on two XADC channels. Blue: everything timing-critical is in the FPGA, one 25 MHz clock, all "
          "rates from clock enables. Green: the ESP32 only parses, publishes MQTT, serves the dashboard and turns the "
@@ -147,7 +147,7 @@ stat(s, 0.9, 5.25, 2.9, "1000 /s", "XADC samples (sample_valid), FPGA-counted")
 stat(s, 3.95, 5.25, 2.9, "16 taps", "moving average, settles in 16 ms")
 stat(s, 7.0, 5.25, 2.9, f"+{WNS} ns", "timing slack at 25 MHz, no gated clocks")
 stat(s, 10.05, 5.25, 2.6, f"{NTB}/{NTB}", "self-checking testbenches pass")
-notes(s, "[Member 2] (~40 s): Top row is the analog path: the XADC runs in sequencer mode, a 1 kHz clock enable "
+notes(s, "Abdulaziz Alameri (~40 s): Top row is the analog path: the XADC runs in sequencer mode, a 1 kHz clock enable "
          "gives a sample_valid handshake, a 16-tap running-sum moving average, then the SUN/ECLIPSE hysteresis FSM "
          "(500 / 250 counts). Bottom row: our I2C controller reads the IMU at 200 Hz, a CORDIC plus complementary "
          "filter gives roll, pitch, yaw in Q16.16, a fault monitor cross-checks the sensors, and the PD controller "
@@ -169,7 +169,7 @@ text(s, 8.65, 1.95, 4.0, 4.6, [
 ], size=15)
 text(s, 0.75, 6.55, 11.5, 0.4, cap + ("   Oscilloscope: see report" if os.path.exists(os.path.join(EV, "scope", "scope_dac_triangle.png")) else ""),
      size=11, color=GREY)
-notes(s, "[Member 2] (~40 s): We had no Pmod DA2, so the instructor approved a PWM DAC. The FPGA outputs a 12-bit PWM, "
+notes(s, "Abdulaziz Alameri (~40 s): We had no Pmod DA2, so the instructor approved a PWM DAC. The FPGA outputs a 12-bit PWM, "
          "an RC filter turns it into 0 to 0.825 V, and we feed that node back into a second XADC channel, so the FPGA "
          "measures its own output in every frame. That is our scope-free proof of the analog output. The DA2 SPI "
          "driver is still built and verified in simulation and with the on-chip logic analyzer.")
@@ -185,7 +185,7 @@ text(s, 4.8, 4.0, 7.8, 2.6, [
     [("Fault injection: ", {"bold": True}), "BTND corrupts a payload byte, BTNL a sync byte → ESP32 rejects, counts, resyncs on the next AA 55"],
     [("Latency: ", {"bold": True}), (f"median {LAT_MED:.2f} ms, max {LAT_MAX:.2f} ms (target < 10 ms)" if LAT_MED else "JA4 strobe → ESP32 interrupt, PENDING wire")],
 ], size=14)
-notes(s, "[Member 3] (~40 s): The frame keeps the brief's AA 55 header and adds LEN and a CRC-8. The ESP32 parser "
+notes(s, "Yousef Alawadi (~40 s): The frame keeps the brief's AA 55 header and adds LEN and a CRC-8. The ESP32 parser "
          "runs in its own task so MQTT can never stall it; after any bad frame it re-scans and locks onto the next "
          "header. We injected faults three ways: buttons on the FPGA, testbenches, and a host program that feeds the "
          "real parser code corrupted streams. Over 10,500 frames on two independent receivers we lost none.")
@@ -221,7 +221,7 @@ text(s, 8.7, 1.95, 3.9, 4.3, [
     [("On-chip logic analyzer", {"bold": True, "color": BLUE}), ": real I²C transaction, DA2 SPI, PWM, UART on the board"],
     [("Every number", {"bold": True, "color": BLUE}), " reproducible from a log + script in the repo"],
 ], size=14)
-notes(s, "[Member 3] (~35 s): Left, every acceptance target from the brief with its measured value and method. "
+notes(s, "Yousef Alawadi (~35 s): Left, every acceptance target from the brief with its measured value and method. "
          "All rates are counted by the FPGA against its own clock and confirmed with the integrated logic analyzer. "
          "Right: our verification. Each module has a self-checking testbench; the system test drives the whole design "
          "with I2C device models and decodes the frames exactly like the ESP32 does.")
@@ -237,7 +237,7 @@ text(s, 9.45, 1.75, 3.3, 3.2, [
     [("3 Reaction wheels: ", {"bold": True, "color": BLUE}), "FPGA PD law, 200 ms watchdog, eclipse = off"],
     [("4 Robust telemetry: ", {"bold": True, "color": BLUE}), "CRC-8, resync, injection, loss statistics"],
 ], size=13)
-notes(s, "[Member 2] (~40 s): We claim four advanced features. The dashboard shows live sensor values, control state, "
+notes(s, "Abdulaziz Alameri (~40 s): We claim four advanced features. The dashboard shows live sensor values, control state, "
          "DAC output and communication status, all from the data path. Sensor fusion cross-checks accelerometer, gyro "
          "and magnetometer; flipping SW12 injects a gyro bias, the monitor flags the disagreement and the wheels stop. "
          "The reaction wheels: wheel A on the floor for yaw, wheel B on the +X wall for roll, magnetometer far from "
@@ -256,13 +256,13 @@ text(s, 0.9, 1.9, 6.2, 4.8, [
 ], size=15)
 text(s, 7.4, 1.9, 5.2, 4.8, [
     [("Team", {"bold": True, "color": BLUE, "size": 18})],
-    [("[Member 1] ", {"bold": True}), "I²C controller, XADC, moving average, scaling, ILA"],
-    [("[Member 2] ", {"bold": True}), "filter, fault monitor, FSMs, PD control, DAC, wheels"],
-    [("[Member 3] ", {"bold": True}), "UART, CRC-8, ESP32 parser, MQTT, dashboard, tests"],
+    [("Tarek Alhafez ", {"bold": True}), "I²C controller, XADC, moving average, scaling, ILA"],
+    [("Abdulaziz Alameri ", {"bold": True}), "filter, fault monitor, FSMs, PD control, DAC, wheels"],
+    [("Yousef Alawadi ", {"bold": True}), "UART, CRC-8, ESP32 parser, MQTT, dashboard, tests"],
 ], size=15)
-notes(s, "[Member 3] (~30 s): Now the live demo, following our demo script: telemetry and MQTT, the DAC following the "
+notes(s, "Yousef Alawadi (~30 s): Now the live demo, following our demo script: telemetry and MQTT, the DAC following the "
          "angle, the eclipse FSM, injected CRC and sensor faults, and the wheels reacting in hand. Each of us will "
-         "explain our part: [Member 1] sensors and XADC, [Member 2] processing, control and actuation, [Member 3] "
+         "explain our part: Tarek Alhafez sensors and XADC, Abdulaziz Alameri processing, control and actuation, Yousef Alawadi "
          "communication and verification.")
 
 # ------------------------------------------------------------------ end
