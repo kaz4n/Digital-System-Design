@@ -1,29 +1,33 @@
 #!/usr/bin/env python3
 """Decode the FPGA telemetry stream and print it.
 
-Frame: AA 55 LEN <30 x int16 little-endian> CHK, 50 Hz, 115200 8N1.
-CHK = (LEN + sum(payload)) & 0xFF.  See docs/telemetry_frame.md.
+Frame: AA 55 LEN <31 x int16 little-endian> CRC8, 50 Hz, 115200 8N1.
+CRC-8: poly 0x07, init 0, over LEN + payload (tools/crc8.py). See docs/telemetry_frame.md.
 
 Usage:
     python3 tools/telemetry_dump.py [/dev/ttyUSB1]    # live from the board
     python3 tools/telemetry_dump.py --selftest        # check the decoder
 """
+import os
 import struct
 import sys
 import time
 
-N_WORDS = 30
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from crc8 import crc8  # noqa: E402
+
+N_WORDS = 31
 LEN = 2 * N_WORDS
 NAMES = ["ax", "ay", "az", "temp", "gx", "gy", "gz", "mx", "my", "mz",
          "light", "roll", "pitch", "yaw", "acc_roll", "acc_pitch", "mag_yaw",
          "target_roll", "target_yaw", "cmd_a", "cmd_b", "status", "frame_count",
-         "light_raw", "dac", "dac_meas", "xadc_rate", "dac_rate", "status2", "conv_rate"]
+         "light_raw", "dac", "dac_meas", "xadc_rate", "dac_rate", "status2", "conv_rate", "inj_count"]
 Q97 = {"roll", "pitch", "yaw", "acc_roll", "acc_pitch", "mag_yaw",
        "target_roll", "target_yaw"}  # Q9.7 degrees: divide by 128
 
 
 def checksum(payload):
-    return (LEN + sum(payload)) & 0xFF
+    return crc8(bytes([LEN]) + payload)
 
 
 def make_frame(words):
@@ -89,7 +93,7 @@ def selftest():
         out += d.feed(stream[i:i + 7])
     assert d.good == 4 and d.bad == 1, (d.good, d.bad)
     assert out[0]["ax"] == -11 and out[0]["frame_count"] == 11
-    print("selftest PASS (4 good, 1 bad checksum caught)")
+    print("selftest PASS (4 good, 1 bad CRC caught)")
 
 
 def main():

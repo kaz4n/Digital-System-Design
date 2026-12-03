@@ -15,7 +15,7 @@ module top_cubesat #(
     input  logic        CLK100MHZ,
     input  logic        CPU_RESETN,      // active low
     input  logic [15:0] SW,
-    input  logic        BTNC, BTNU, BTNR,
+    input  logic        BTNC, BTNU, BTNR, BTND, BTNL,
     output logic [15:0] LED,
     output logic        LED16_R, LED16_G, LED16_B, LED17_R, LED17_G, LED17_B,
     output logic [6:0]  SEG,             // 7-segment: CA..CG (SEG[0] = CA), active low
@@ -53,7 +53,7 @@ module top_cubesat #(
 
   cubesat_core #(.CLK_HZ(SYS_HZ), .MAG_TYPE(MAG_TYPE), .MAG_ROT90(1'b1)) u_core (   // magnetometer is turned 90 deg on our breadboard
     .clk(clk), .reset(rst_sync[1]),
-    .sw(SW), .btn_set_target(BTNC), .btn_recal(BTNU), .btn_dac_sel(BTNR), .led(LED),
+    .sw(SW), .btn_set_target(BTNC), .btn_recal(BTNU), .btn_dac_sel(BTNR), .btn_inj_crc(BTND), .btn_inj_sync(BTNL), .led(LED),
     .rgb({LED17_R, LED17_G, LED17_B, LED16_R, LED16_G, LED16_B}),
     .scl_low, .sda_low, .sda_in(ja_i2c_sda),
     .vauxp3, .vauxn3, .vauxp10, .vauxn10,

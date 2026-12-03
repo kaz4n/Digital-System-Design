@@ -25,7 +25,7 @@ module tb_top;
   always #5 clk = ~clk;
 
   logic [15:0] sw = '0;
-  logic        btn_set = 0, btn_recal = 0;
+  logic        btn_set = 0, btn_recal = 0, btn_crc = 0;
   logic [15:0] led;
   logic        scl_low, sda_low, mpu_low, mag_low, uart_tx;
   wire         scl = ~scl_low;
@@ -34,7 +34,7 @@ module tb_top;
   cubesat_core #(.CLK_HZ(CLK_HZ), .BAUD(BAUD), .I2C_HZ(1_000_000), .SAMPLE_HZ(1000),
                  .TELEM_HZ(50), .STARTUP_MS(1), .MAG_TYPE(0), .CAL_LOG2(4),
                  .LIGHT_HZ(20000), .SUN_DWELL(10)) dut (
-    .clk, .reset, .sw, .btn_set_target(btn_set), .btn_recal(btn_recal), .btn_dac_sel(1'b0), .led, .rgb(),
+    .clk, .reset, .sw, .btn_set_target(btn_set), .btn_recal(btn_recal), .btn_dac_sel(1'b0), .btn_inj_crc(btn_crc), .btn_inj_sync(1'b0), .led, .rgb(),
     .scl_low, .sda_low, .sda_in(sda), .vauxp3(1'b0), .vauxn3(1'b0), .vauxp10(1'b0), .vauxn10(1'b0),
     .dac_pwm(), .dac_led(), .da2_sync_n(), .da2_dina(), .da2_dinb(), .da2_sclk(), .lat_strobe(), .uart_tx,
     .seg(), .dp(), .an());
@@ -65,8 +65,14 @@ module tb_top;
   endtask
 
   // ---------------------------------------------------------------- UART receiver + frame parser
-  logic signed [15:0] w [30];        // words of the last good frame
+  logic signed [15:0] w [31];        // words of the last good frame
   int frames_ok = 0, frames_bad = 0;
+
+  function automatic logic [7:0] crc8(input logic [7:0] c, input logic [7:0] d);
+    c ^= d;
+    for (int i = 0; i < 8; i++) c = c[7] ? ((c << 1) ^ 8'h07) : (c << 1);
+    return c;
+  endfunction
 
   initial begin : uart_rx
     logic [7:0] b, len, sum;
@@ -83,11 +89,11 @@ module tb_top;
       case (state)
         0: state = (b == 8'hAA) ? 1 : 0;
         1: state = (b == 8'h55) ? 2 : (b == 8'hAA ? 1 : 0);
-        2: begin len = b; sum = b; idx = 0; state = (b == 60) ? 3 : 0; end
-        3: begin payload[idx] = b; sum += b; idx++; if (idx == len) state = 4; end
+        2: begin len = b; sum = crc8(8'h00, b); idx = 0; state = (b == 62) ? 3 : 0; end
+        3: begin payload[idx] = b; sum = crc8(sum, b); idx++; if (idx == len) state = 4; end
         4: begin
              if (b == sum) begin
-               for (int i = 0; i < 30; i++) w[i] = {payload[2*i+1], payload[2*i]};
+               for (int i = 0; i < 31; i++) w[i] = {payload[2*i+1], payload[2*i]};
                frames_ok++;
              end else frames_bad++;
              state = 0;
@@ -124,7 +130,7 @@ module tb_top;
     fc = w[22];
     wait_frames(1);
     check("frame counter increments", $itor(w[22] - fc), 1, 0);
-    check("checksum errors", $itor(frames_bad), 0, 0);
+    check("CRC errors", $itor(frames_bad), 0, 0);
     check("status: mpu_ok", $itor(w[21][0]), 1, 0);
     check("status: mag_ok", $itor(w[21][1]), 1, 0);
     check("status: calibration finished", $itor(w[21][2]), 0, 0);
@@ -159,6 +165,16 @@ module tb_top;
     wait_frames(2);
     check("target_roll now 25", q7(w[17]), 25, 0.2);
     check("wheel B command ~ 0", $itor(w[20]), 0, 15);
+
+    $display("--- 4. BTND: inject a CRC error into one frame");
+    begin
+      int bad0 = frames_bad, ok0;
+      btn_crc = 1; repeat (2_100_000) @(posedge clk); btn_crc = 0;   // > 20 ms debounce at 100 MHz
+      ok0 = frames_ok;
+      wait_frames(3);
+      check("receiver rejected exactly one frame (CRC)", $itor(frames_bad - bad0), 1, 0);
+      check("injection counter (CRC) = 1", $itor(w[30][7:0]), 1, 0);
+    end
 
     $display("--------------------------------------------");
     if (errors == 0) $display("PASS: whole system (%0d frames ok)", frames_ok);

@@ -18,3 +18,5 @@ vivado/build_*/
 sim/build/
 vivado/i2c_scan_*.xdc
 __pycache__/
+tools/parser_host
+arduino/cubesat_telemetry/secrets.h

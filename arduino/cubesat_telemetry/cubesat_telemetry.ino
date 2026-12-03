@@ -1,107 +1,111 @@
 // ============================================================================
-// CubeSat telemetry bridge: FPGA (UART) -> Arduino Nano ESP32 -> Wi-Fi web page
+// CubeSat telemetry bridge: FPGA (UART) -> Arduino Nano ESP32 -> Wi-Fi (MQTT + web page)
 //
-// Board  : Arduino Nano ESP32   (Arduino IDE board: "Arduino Nano ESP32")
-// Libs   : none (only WiFi + WebServer that come with the ESP32 core)
+// Board  : Arduino Nano ESP32   (arduino-cli FQBN arduino:esp32:nano_nora, core 2.0.18)
+// Libs   : PubSubClient 2.8 (arduino-cli lib install PubSubClient); WiFi, WebServer from the core
 // Wiring : FPGA Pmod JA1 -> Nano D0 (RX0),  FPGA GND -> Nano GND
+//          FPGA Pmod JA4 -> Nano D2 (latency strobe, optional)
 //          Motor driver L9110S (dual H-bridge module):
 //            D9 -> A-IA   D8 -> A-IB     (motor A = wheel A, yaw)
 //            D4 -> B-IA   D5 -> B-IB     (motor B = wheel B, roll)
+//
+// Structure (two FreeRTOS tasks, so Wi-Fi / MQTT can never stall the UART):
+//   uartTask (priority 3): reads Serial1, runs the frame parser (frame_parser.h:
+//     sync AA 55, LEN, CRC-8, resync, counters), measures latency, drives the motors,
+//     copies the newest frame into a shared snapshot (spinlock protected).
+//   loop()  (priority 1): web server, MQTT (reconnect with back-off, publish JSON
+//     at 2 Hz), 1 Hz status line on USB Serial.
 //
 // Motors:
 //   The FPGA computes the wheel commands (PD controller, fixed point) and sends
 //   them in every frame: cmd_a / cmd_b = -4095 .. +4095, plus "wheel enabled"
 //   bits in the status word. This sketch only turns them into PWM + direction.
-//   The L9110 has no separate enable/PWM pin, just two inputs per motor:
-//     IA = PWM, IB = 0  -> forward          IA = 0, IB = PWM -> backward
-//     IA = 0,   IB = 0  -> coast (stop)
-//   so all four inputs are PWM outputs.
+//   L9110: IA = PWM, IB = 0 -> forward; IA = 0, IB = PWM -> backward; 0/0 -> coast.
+//   Duty is capped at MAX_DUTY (70 %) because the motors run from USB 5 V.
 //   Safety: if no good frame arrives for MOTOR_TIMEOUT_MS, both motors stop.
 //
-// Wi-Fi:
-//   - If WIFI_SSID below is filled in, the board joins that network
-//     (e.g. your phone hotspot / home Wi-Fi). Its IP is printed on Serial.
-//   - If it's empty or joining fails within 15 s, the board makes its OWN
-//     network "CubeSat-FPGA" (password "cubesat123"); open http://192.168.4.1
+// Latency: the FPGA raises JA4 for 100 us when it latches the data of a frame.
+//   An interrupt on D2 stores micros(); when that frame has been parsed and
+//   checked, latency_us = now - strobe time (FPGA sample latch -> ESP32 has it).
 //
-// Web:
-//   GET /        dashboard page (dashboard.h, works offline, no internet needed)
-//   GET /data    latest frame as JSON (the page asks ~20 times per second)
+// Wi-Fi / MQTT: put the network and broker in secrets.h (copy secrets.example.h,
+//   it is git-ignored). The board always also opens its own access point
+//   "CubeSat-FPGA" (password "cubesat123", dashboard at http://192.168.4.1).
+//   MQTT topic: ccen408/cubesat/telemetry (JSON, 2 Hz), ccen408/cubesat/status
+//   (retained "online"/"offline").
 //
-// Frame from the FPGA (see docs/telemetry_frame.md):
-//   0xAA 0x55 LEN(60) payload[60] CHK     CHK = (LEN + payload bytes) mod 256
-//   payload = 30 little-endian int16 words
+// USB Serial commands: 'L' toggles a per-frame log line
+//   F,<frame_count>,<latency_us>,<frames_ok>,<crc_errors>,<header_errors>,<lost_frames>
+//   (used by tools/loss_test.py and tools/latency_log.py)
 // ============================================================================
 #include <WiFi.h>
 #include <WebServer.h>
+#include <PubSubClient.h>
+#include "frame_parser.h"
 #include "dashboard.h"
 
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+#ifndef WIFI_SSID
+#define WIFI_SSID ""            // "" = only the board's own access point, no MQTT
+#define WIFI_PASS ""
+#endif
+#ifndef MQTT_HOST
+#define MQTT_HOST "192.168.3.105"
+#endif
+#ifndef MQTT_PORT
+#define MQTT_PORT 1883
+#endif
+
 // ---------------------------------------------------------------- settings
-const char *WIFI_SSID = "";              // your network name, or "" for own access point
-const char *WIFI_PASS = "";
 const char *AP_SSID   = "CubeSat-FPGA";
 const char *AP_PASS   = "cubesat123";    // at least 8 characters
+const char *TOPIC     = "ccen408/cubesat/telemetry";
+const char *TOPIC_ST  = "ccen408/cubesat/status";
 const uint32_t FPGA_BAUD = 115200;
+const uint32_t MQTT_PERIOD_MS = 500;     // 2 Hz (brief: at least 1 Hz)
+const int PIN_STROBE = D2;
 
 // motor driver pins and PWM
 const int PIN_A_IA = D9, PIN_A_IB = D8;    // L9110 motor A inputs
 const int PIN_B_IA = D4, PIN_B_IB = D5;    // L9110 motor B inputs
 const uint32_t PWM_HZ   = 20000;   // 20 kHz: above hearing, no motor whine
 const int      PWM_BITS = 10;      // duty 0..1023 (cmd 0..4095 is divided by 4)
+const uint32_t MAX_DUTY = 716;     // 70 % of 1023: USB 5 V motor supply
 const uint32_t MOTOR_TIMEOUT_MS = 200;
 
-// ---------------------------------------------------------------- frame
-const int N_WORDS = 30;
-const int LEN     = N_WORDS * 2;
-
+// ---------------------------------------------------------------- frame words
 enum Word {
   W_AX, W_AY, W_AZ, W_TEMP, W_GX, W_GY, W_GZ, W_MX, W_MY, W_MZ, W_LIGHT,
   W_ROLL, W_PITCH, W_YAW, W_ACC_ROLL, W_ACC_PITCH, W_MAG_YAW,
   W_TGT_ROLL, W_TGT_YAW, W_CMD_A, W_CMD_B, W_STATUS, W_COUNT,
-  W_LIGHT_RAW, W_DAC, W_DAC_MEAS, W_XADC_RATE, W_DAC_RATE, W_STATUS2, W_CONV_RATE
+  W_LIGHT_RAW, W_DAC, W_DAC_MEAS, W_XADC_RATE, W_DAC_RATE, W_STATUS2, W_CONV_RATE, W_INJ
 };
 
-int16_t  words[N_WORDS];           // last good frame
-uint32_t framesOk = 0, framesBad = 0, lastFrameMs = 0;
-uint32_t framesThisSecond = 0, frameRate = 0, rateMs = 0;
-bool     haveFrame = false;
+// ---------------------------------------------------------------- shared state
+struct Snapshot {
+  int16_t  words[FP_N_WORDS];
+  bool     haveFrame;
+  uint32_t lastFrameMs, framesOk, crcErrors, headerErrors, bytesSkipped, lostFrames, restarts;
+  uint32_t latencyUs, latMinUs, latMaxUs, frameRate;
+  bool     motorsOn;
+};
+Snapshot shared = {};
+portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+volatile bool frameLog = false;
 
-void motorsUpdate();      // defined further down, called by the parser
-
-// parser state
-uint8_t  rxState = 0, rxLen = 0, rxIdx = 0, rxSum = 0;
-uint8_t  rxBuf[LEN];
-
-void parseByte(uint8_t b) {
-  switch (rxState) {
-    case 0: if (b == 0xAA) rxState = 1; break;
-    case 1: rxState = (b == 0x55) ? 2 : (b == 0xAA ? 1 : 0); break;
-    case 2:
-      if (b == LEN) { rxLen = b; rxSum = b; rxIdx = 0; rxState = 3; }
-      else rxState = (b == 0xAA) ? 1 : 0;
-      break;
-    case 3:
-      rxBuf[rxIdx++] = b; rxSum += b;
-      if (rxIdx == rxLen) rxState = 4;
-      break;
-    case 4:
-      if (b == rxSum) {
-        for (int i = 0; i < N_WORDS; i++)
-          words[i] = (int16_t)(rxBuf[2 * i] | (rxBuf[2 * i + 1] << 8));
-        framesOk++; framesThisSecond++;
-        lastFrameMs = millis();
-        haveFrame = true;
-        motorsUpdate();
-      } else {
-        framesBad++;
-      }
-      rxState = 0;
-      break;
-  }
+Snapshot snapshot() {                     // consistent copy for loop()
+  Snapshot s;
+  portENTER_CRITICAL(&lock); s = shared; portEXIT_CRITICAL(&lock);
+  return s;
 }
 
+// ---------------------------------------------------------------- latency strobe
+volatile uint32_t strobeUs = 0;
+void IRAM_ATTR onStrobe() { strobeUs = micros(); }
+
 // ---------------------------------------------------------------- motors
-// The ESP32 Arduino core changed its PWM (LEDC) functions in version 3.
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
 void pwmSetup(int pin, int channel) { ledcAttach(pin, PWM_HZ, PWM_BITS); }
 void pwmWrite(int pin, int channel, uint32_t duty) { ledcWrite(pin, duty); }
@@ -110,138 +114,247 @@ void pwmSetup(int pin, int channel) { ledcSetup(channel, PWM_HZ, PWM_BITS); ledc
 void pwmWrite(int pin, int channel, uint32_t duty) { ledcWrite(channel, duty); }
 #endif
 
-bool motorsOn = false;    // shown on the dashboard
-
-// One wheel: cmd > 0 -> PWM on IA ("forward"); cmd < 0 -> PWM on IB;
-// cmd = 0 or disabled -> both inputs low (motor coasts).
-void driveWheel(int ia, int chA, int ib, int chB, int16_t cmd, bool enabled) {
-  if (!enabled) cmd = 0;
+uint32_t dutyOf(int16_t cmd) {
   int mag = cmd < 0 ? -cmd : cmd;
   if (mag > 4095) mag = 4095;
-  uint32_t duty = (uint32_t)mag >> (12 - PWM_BITS);
+  uint32_t d = (uint32_t)mag >> (12 - PWM_BITS);
+  return d > MAX_DUTY ? MAX_DUTY : d;
+}
+
+// One wheel: cmd > 0 -> PWM on IA ("forward"); cmd < 0 -> PWM on IB; else coast.
+void driveWheel(int ia, int chA, int ib, int chB, int16_t cmd, bool enabled) {
+  if (!enabled) cmd = 0;
+  uint32_t duty = dutyOf(cmd);
   pwmWrite(ia, chA, cmd > 0 ? duty : 0);
   pwmWrite(ib, chB, cmd < 0 ? duty : 0);
 }
 
 void motorsSetup() {
   int pins[] = {PIN_A_IA, PIN_A_IB, PIN_B_IA, PIN_B_IB};
-  for (int ch = 0; ch < 4; ch++) {
-    pwmSetup(pins[ch], ch);
-    pwmWrite(pins[ch], ch, 0);           // all inputs low = motors off
+  for (int ch = 0; ch < 4; ch++) { pwmSetup(pins[ch], ch); pwmWrite(pins[ch], ch, 0); }
+}
+
+// only called from uartTask
+bool motorsUpdate(const int16_t *w, bool fresh) {
+  uint16_t st = (uint16_t)w[W_STATUS];
+  bool enA = fresh && ((st >> 3) & 1);     // status bit 3: wheel A enabled (SW0, sensors ok, SUN)
+  bool enB = fresh && ((st >> 4) & 1);     // status bit 4: wheel B enabled
+  driveWheel(PIN_A_IA, 0, PIN_A_IB, 1, w[W_CMD_A], enA);
+  driveWheel(PIN_B_IA, 2, PIN_B_IB, 3, w[W_CMD_B], enB);
+  return enA || enB;
+}
+
+// ---------------------------------------------------------------- UART task
+FrameParser parser;
+
+void uartTask(void *) {
+  uint32_t lastGoodMs = 0, rateMs = millis(), nThisSecond = 0, rate = 0;
+  uint32_t latMin = UINT32_MAX, latMax = 0, latMinShown = 0, latMaxShown = 0;
+  bool motorsOn = false, have = false;
+  for (;;) {
+    while (Serial1.available()) {
+      if (!parser.feed((uint8_t)Serial1.read())) continue;
+      // ---- a good frame
+      uint32_t now = micros();
+      uint32_t lat = now - strobeUs;
+      if (lat > 20000) lat = 0;              // no strobe wired / missed: 0 = unknown
+      if (lat) { if (lat < latMin) latMin = lat; if (lat > latMax) latMax = lat; }
+      lastGoodMs = millis(); have = true; nThisSecond++;
+      motorsOn = motorsUpdate(parser.words, true);
+      portENTER_CRITICAL(&lock);
+      memcpy(shared.words, parser.words, sizeof(shared.words));
+      shared.haveFrame = true; shared.lastFrameMs = lastGoodMs; shared.latencyUs = lat;
+      shared.framesOk = parser.frames_ok; shared.crcErrors = parser.crc_errors;
+      shared.headerErrors = parser.header_errors; shared.bytesSkipped = parser.bytes_skipped;
+      shared.lostFrames = parser.lost_frames; shared.restarts = parser.restarts;
+      shared.motorsOn = motorsOn;
+      portEXIT_CRITICAL(&lock);
+      if (frameLog)
+        Serial.printf("F,%u,%lu,%lu,%lu,%lu,%lu\n", (uint16_t)parser.words[W_COUNT], (unsigned long)lat,
+                      (unsigned long)parser.frames_ok, (unsigned long)parser.crc_errors,
+                      (unsigned long)parser.header_errors, (unsigned long)parser.lost_frames);
+    }
+    // error counters also change without a good frame
+    portENTER_CRITICAL(&lock);
+    shared.crcErrors = parser.crc_errors; shared.headerErrors = parser.header_errors;
+    shared.bytesSkipped = parser.bytes_skipped;
+    portEXIT_CRITICAL(&lock);
+    // FPGA went silent (unplugged, reprogrammed, reset): stop the wheels
+    if (motorsOn && (!have || millis() - lastGoodMs >= MOTOR_TIMEOUT_MS)) {
+      motorsOn = motorsUpdate(parser.words, false);
+      portENTER_CRITICAL(&lock); shared.motorsOn = false; portEXIT_CRITICAL(&lock);
+    }
+    if (millis() - rateMs >= 1000) {
+      rateMs += 1000; rate = nThisSecond; nThisSecond = 0;
+      latMinShown = latMin == UINT32_MAX ? 0 : latMin; latMaxShown = latMax;
+      latMin = UINT32_MAX; latMax = 0;
+      portENTER_CRITICAL(&lock);
+      shared.frameRate = rate; shared.latMinUs = latMinShown; shared.latMaxUs = latMaxShown;
+      portEXIT_CRITICAL(&lock);
+    }
+    vTaskDelay(1);                          // 1 ms: the 1024-byte RX buffer holds 16 frames
   }
 }
 
-// Called after every good frame, and from loop() to catch a silent FPGA.
-void motorsUpdate() {
-  uint16_t st = (uint16_t)words[W_STATUS];
-  bool fresh = haveFrame && (millis() - lastFrameMs) < MOTOR_TIMEOUT_MS;
-  bool enA = fresh && ((st >> 3) & 1);     // status bit 3: wheel A enabled (SW0, sensors ok)
-  bool enB = fresh && ((st >> 4) & 1);     // status bit 4: wheel B enabled (SW1, sensors ok)
-  motorsOn = enA || enB;
-  driveWheel(PIN_A_IA, 0, PIN_A_IB, 1, words[W_CMD_A], enA);
-  driveWheel(PIN_B_IA, 2, PIN_B_IB, 3, words[W_CMD_B], enB);
+// ---------------------------------------------------------------- JSON (web + MQTT)
+WiFiClient   net;
+PubSubClient mqtt(net);
+uint32_t     mqttSeq = 0, mqttFails = 0;
+
+int buildJson(char *out, size_t n, const Snapshot &s) {
+  auto deg = [](int16_t v) { return v / 128.0f; };
+  const int16_t *w = s.words;
+  uint16_t st = (uint16_t)w[W_STATUS], st2 = (uint16_t)w[W_STATUS2];
+  return snprintf(out, n,
+    "{\"seq\":%u,\"timestamp_ms\":%lu,\"mqtt_seq\":%lu,"
+    "\"ok\":%s,\"age\":%lu,\"fps\":%lu,"
+    "\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
+    "\"accRoll\":%.2f,\"accPitch\":%.2f,\"magYaw\":%.2f,\"tgtRoll\":%.2f,\"tgtYaw\":%.2f,"
+    "\"ax\":%d,\"ay\":%d,\"az\":%d,\"gx\":%d,\"gy\":%d,\"gz\":%d,\"mx\":%d,\"my\":%d,\"mz\":%d,"
+    "\"temp\":%.2f,\"light\":%d,\"light_raw\":%d,"
+    "\"dac_value\":%d,\"dac_source\":%d,\"dac_meas\":%d,"
+    "\"sun\":%d,\"tilt_alarm\":%d,\"fault_acc\":%d,\"fault_mag\":%d,\"fault_shake\":%d,\"fault_imu\":%d,\"fault_inject\":%d,"
+    "\"cmd_a\":%d,\"cmd_b\":%d,\"cmdA\":%d,\"cmdB\":%d,"
+    "\"status\":%u,\"status2\":%u,\"mpuOk\":%d,\"magOk\":%d,\"cal\":%d,\"enA\":%d,\"enB\":%d,\"invA\":%d,\"invB\":%d,"
+    "\"kp\":%d,\"kd\":%d,\"motors\":%d,"
+    "\"frames_ok\":%lu,\"crc_errors\":%lu,\"header_errors\":%lu,\"resyncs\":%lu,\"bytes_skipped\":%lu,"
+    "\"lost_frames\":%lu,\"fpga_restarts\":%lu,\"good\":%lu,\"bad\":%lu,"
+    "\"inj_crc\":%d,\"inj_sync\":%d,"
+    "\"xadc_rate_hz\":%d,\"dac_rate_hz\":%d,\"conv_rate_hz\":%u,"
+    "\"latency_us\":%lu,\"latency_min_us\":%lu,\"latency_max_us\":%lu,"
+    "\"mqtt\":%d,\"rssi\":%d}",
+    (uint16_t)w[W_COUNT], (unsigned long)millis(), (unsigned long)mqttSeq,
+    s.haveFrame ? "true" : "false", (unsigned long)(millis() - s.lastFrameMs), (unsigned long)s.frameRate,
+    deg(w[W_ROLL]), deg(w[W_PITCH]), deg(w[W_YAW]),
+    deg(w[W_ACC_ROLL]), deg(w[W_ACC_PITCH]), deg(w[W_MAG_YAW]), deg(w[W_TGT_ROLL]), deg(w[W_TGT_YAW]),
+    w[W_AX], w[W_AY], w[W_AZ], w[W_GX], w[W_GY], w[W_GZ], w[W_MX], w[W_MY], w[W_MZ],
+    w[W_TEMP] / 333.87f + 21.0f, w[W_LIGHT], w[W_LIGHT_RAW],
+    w[W_DAC], st2 & 3, w[W_DAC_MEAS],
+    (st2 >> 2) & 1, (st2 >> 3) & 1, (st2 >> 4) & 1, (st2 >> 5) & 1, (st2 >> 6) & 1, (st2 >> 7) & 1, (st2 >> 8) & 1,
+    w[W_CMD_A], w[W_CMD_B], w[W_CMD_A], w[W_CMD_B],
+    st, st2, st & 1, (st >> 1) & 1, (st >> 2) & 1, (st >> 3) & 1, (st >> 4) & 1, (st >> 5) & 1, (st >> 6) & 1,
+    ((st >> 8) & 0xF) * 16, ((st >> 12) & 0xF) * 4, s.motorsOn ? 1 : 0,
+    (unsigned long)s.framesOk, (unsigned long)s.crcErrors, (unsigned long)s.headerErrors,
+    (unsigned long)s.headerErrors, (unsigned long)s.bytesSkipped,
+    (unsigned long)s.lostFrames, (unsigned long)s.restarts,
+    (unsigned long)s.framesOk, (unsigned long)(s.crcErrors + s.headerErrors),
+    w[W_INJ] & 0xFF, (w[W_INJ] >> 8) & 0xFF,
+    w[W_XADC_RATE], w[W_DAC_RATE], (uint16_t)w[W_CONV_RATE],
+    (unsigned long)s.latencyUs, (unsigned long)s.latMinUs, (unsigned long)s.latMaxUs,
+    mqtt.connected() ? 1 : 0, WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0);
 }
 
 // ---------------------------------------------------------------- web
 WebServer server(80);
-
 void handleRoot() { server.send_P(200, "text/html", DASHBOARD_HTML); }
-
 void handleData() {
-  // q7 = degrees * 128
-  auto deg = [](int16_t v) { return v / 128.0f; };
-  uint16_t st = (uint16_t)words[W_STATUS];
-  char json[1200];
-  snprintf(json, sizeof(json),
-    "{\"ok\":%s,\"age\":%lu,\"fps\":%lu,\"good\":%lu,\"bad\":%lu,"
-    "\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
-    "\"accRoll\":%.2f,\"accPitch\":%.2f,\"magYaw\":%.2f,"
-    "\"tgtRoll\":%.2f,\"tgtYaw\":%.2f,"
-    "\"ax\":%d,\"ay\":%d,\"az\":%d,\"gx\":%d,\"gy\":%d,\"gz\":%d,"
-    "\"mx\":%d,\"my\":%d,\"mz\":%d,\"temp\":%.2f,\"light\":%d,"
-    "\"cmdA\":%d,\"cmdB\":%d,\"count\":%u,"
-    "\"mpuOk\":%d,\"magOk\":%d,\"cal\":%d,\"enA\":%d,\"enB\":%d,\"invA\":%d,\"invB\":%d,"
-    "\"kp\":%d,\"kd\":%d,\"motors\":%d,"
-    "\"lightRaw\":%d,\"dac\":%d,\"dacMeas\":%d,\"xadcRate\":%d,\"dacRate\":%d,\"convRate\":%u,"
-    "\"dacSrc\":%d,\"sun\":%d,\"tilt\":%d}",
-    haveFrame ? "true" : "false", (unsigned long)(millis() - lastFrameMs), (unsigned long)frameRate,
-    (unsigned long)framesOk, (unsigned long)framesBad,
-    deg(words[W_ROLL]), deg(words[W_PITCH]), deg(words[W_YAW]),
-    deg(words[W_ACC_ROLL]), deg(words[W_ACC_PITCH]), deg(words[W_MAG_YAW]),
-    deg(words[W_TGT_ROLL]), deg(words[W_TGT_YAW]),
-    words[W_AX], words[W_AY], words[W_AZ], words[W_GX], words[W_GY], words[W_GZ],
-    words[W_MX], words[W_MY], words[W_MZ], words[W_TEMP] / 340.0f + 36.53f, words[W_LIGHT],
-    words[W_CMD_A], words[W_CMD_B], (uint16_t)words[W_COUNT],
-    st & 1, (st >> 1) & 1, (st >> 2) & 1, (st >> 3) & 1, (st >> 4) & 1, (st >> 5) & 1, (st >> 6) & 1,
-    ((st >> 8) & 0xF) * 16, ((st >> 12) & 0xF) * 4, motorsOn ? 1 : 0,
-    words[W_LIGHT_RAW], words[W_DAC], words[W_DAC_MEAS], words[W_XADC_RATE], words[W_DAC_RATE],
-    (uint16_t)words[W_CONV_RATE], words[W_STATUS2] & 3, (words[W_STATUS2] >> 2) & 1, (words[W_STATUS2] >> 3) & 1);
+  static char json[1800];
+  Snapshot s = snapshot();
+  buildJson(json, sizeof(json), s);
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", json);
 }
 
+// ---------------------------------------------------------------- Wi-Fi + MQTT
 void startWifi() {
-  if (strlen(WIFI_SSID) > 0) {
-    Serial.printf("Joining Wi-Fi \"%s\" ", WIFI_SSID);
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(WIFI_SSID, WIFI_PASS);
-    for (int i = 0; i < 30 && WiFi.status() != WL_CONNECTED; i++) { delay(500); Serial.print('.'); }
-    if (WiFi.status() == WL_CONNECTED) {
-      Serial.printf("\nConnected. Open http://%s\n", WiFi.localIP().toString().c_str());
-      return;
-    }
-    Serial.println("\nCould not join, starting own access point instead.");
-  }
-  WiFi.mode(WIFI_AP);
+  WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(AP_SSID, AP_PASS);
-  Serial.printf("Access point \"%s\" (password \"%s\"). Open http://%s\n",
-                AP_SSID, AP_PASS, WiFi.softAPIP().toString().c_str());
+  Serial.printf("Access point \"%s\" (password \"%s\"): http://%s\n", AP_SSID, AP_PASS,
+                WiFi.softAPIP().toString().c_str());
+  if (strlen(WIFI_SSID) > 0) {
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(WIFI_SSID, WIFI_PASS);      // does not wait: loop() reports when it is connected
+    Serial.printf("Joining Wi-Fi \"%s\" in the background\n", WIFI_SSID);
+  }
+}
+
+uint32_t mqttNextTry = 0, mqttBackoff = 1000;
+void mqttService() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (mqtt.connected()) { mqtt.loop(); return; }
+  if (millis() < mqttNextTry) return;
+  // blocking for at most the socket timeout, but only in loop(): the UART task keeps running
+  if (mqtt.connect("cubesat-esp32", TOPIC_ST, 0, true, "offline")) {
+    mqtt.publish(TOPIC_ST, "online", true);
+    Serial.printf("MQTT connected to %s:%d\n", MQTT_HOST, MQTT_PORT);
+    mqttBackoff = 1000;
+  } else {
+    mqttFails++;
+    Serial.printf("MQTT connect failed (state %d), retry in %lu ms\n", mqtt.state(), (unsigned long)mqttBackoff);
+    mqttNextTry = millis() + mqttBackoff;
+    mqttBackoff = mqttBackoff < 16000 ? mqttBackoff * 2 : 16000;
+  }
 }
 
 // ---------------------------------------------------------------- main
 void setup() {
   Serial.begin(115200);
   motorsSetup();                                  // driver pins low = motors off
+  pinMode(PIN_STROBE, INPUT_PULLDOWN);
+  attachInterrupt(digitalPinToInterrupt(PIN_STROBE), onStrobe, RISING);
   Serial1.setRxBufferSize(1024);
   Serial1.begin(FPGA_BAUD, SERIAL_8N1, D0, D1);   // RX = D0 (from FPGA), TX = D1 unused
+  xTaskCreatePinnedToCore(uartTask, "uart", 6144, nullptr, 3, nullptr, 1);   // start reading at once
   delay(500);
-  Serial.println("\nCubeSat telemetry bridge");
+  Serial.println("\nCubeSat telemetry bridge (CRC-8 frames, MQTT)");
   startWifi();
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt.setBufferSize(2048);
+  mqtt.setSocketTimeout(2);
   server.on("/", handleRoot);
   server.on("/data", handleData);
   server.begin();
 }
 
 void loop() {
-  while (Serial1.available()) parseByte((uint8_t)Serial1.read());
   server.handleClient();
+  mqttService();
 
-  // FPGA went silent (unplugged, reprogrammed, reset): stop the wheels
-  if (motorsOn && millis() - lastFrameMs >= MOTOR_TIMEOUT_MS) motorsUpdate();
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == 'L' || c == 'l') frameLog = !frameLog;
+  }
 
-  if (millis() - rateMs >= 1000) {
-    rateMs = millis();
-    frameRate = framesThisSecond;
-    framesThisSecond = 0;
-    if (haveFrame) {
-      Serial.printf("frames/s %lu  ok %lu  bad %lu  roll %.1f pitch %.1f yaw %.1f  light %d  dac %d (src %d) meas %d  xadc %d/s dac %d/s conv %u/s  %s%s\n",
-                    (unsigned long)frameRate, (unsigned long)framesOk, (unsigned long)framesBad,
-                    words[W_ROLL] / 128.0f, words[W_PITCH] / 128.0f, words[W_YAW] / 128.0f, words[W_LIGHT],
-                    words[W_DAC], words[W_STATUS2] & 3, words[W_DAC_MEAS], words[W_XADC_RATE], words[W_DAC_RATE],
-                    (uint16_t)words[W_CONV_RATE], (words[W_STATUS2] & 4) ? "SUN" : "ECLIPSE",
-                    (words[W_STATUS2] & 8) ? " TILT-ALARM" : "");
-      // what the motor driver gets right now (which input has PWM, duty 0..1023)
-      uint16_t st = (uint16_t)words[W_STATUS];
-      bool fresh = (millis() - lastFrameMs) < MOTOR_TIMEOUT_MS;
-      bool enA = fresh && ((st >> 3) & 1), enB = fresh && ((st >> 4) & 1);
-      int16_t ca = enA ? words[W_CMD_A] : 0, cb = enB ? words[W_CMD_B] : 0;
-      Serial.printf("  motors: A %s cmd %5d -> %s duty %4d   B %s cmd %5d -> %s duty %4d\n",
-                    enA ? "on " : "off", words[W_CMD_A], ca > 0 ? "D9(IA)" : ca < 0 ? "D8(IB)" : "none  ",
-                    (ca < 0 ? -ca : ca) >> (12 - PWM_BITS),
-                    enB ? "on " : "off", words[W_CMD_B], cb > 0 ? "D4(IA)" : cb < 0 ? "D5(IB)" : "none  ",
-                    (cb < 0 ? -cb : cb) >> (12 - PWM_BITS));
+  static uint32_t pubMs = 0, statMs = 0;
+  static bool wasConnected = false;
+  if (WiFi.status() == WL_CONNECTED && !wasConnected)
+    Serial.printf("Wi-Fi connected, IP %s (dashboard also here)\n", WiFi.localIP().toString().c_str());
+  wasConnected = WiFi.status() == WL_CONNECTED;
+
+  if (millis() - pubMs >= MQTT_PERIOD_MS) {
+    pubMs += MQTT_PERIOD_MS;
+    Snapshot s = snapshot();
+    if (mqtt.connected() && s.haveFrame) {
+      static char json[1800];
+      int n = buildJson(json, sizeof(json), s);
+      if (mqtt.publish(TOPIC, (const uint8_t *)json, n, false)) mqttSeq++;
     }
-    else
-      Serial.println("no frames from FPGA yet (wiring? GND? FPGA programmed?)");
+  }
+
+  if (!frameLog && millis() - statMs >= 1000) {
+    statMs = millis();
+    Snapshot s = snapshot();
+    if (!s.haveFrame) { Serial.println("no frames from FPGA yet (wiring? GND? FPGA programmed?)"); return; }
+    const int16_t *w = s.words;
+    Serial.printf("fps %lu ok %lu crc_err %lu hdr_err %lu lost %lu skipped %lu | lat %lu us (%lu..%lu) | "
+                  "roll %.1f pitch %.1f yaw %.1f light %d dac %d(src %d) meas %d | xadc %d/s dac %d/s | %s%s | "
+                  "inj crc %d sync %d | mqtt %s #%lu\n",
+                  (unsigned long)s.frameRate, (unsigned long)s.framesOk, (unsigned long)s.crcErrors,
+                  (unsigned long)s.headerErrors, (unsigned long)s.lostFrames, (unsigned long)s.bytesSkipped,
+                  (unsigned long)s.latencyUs, (unsigned long)s.latMinUs, (unsigned long)s.latMaxUs,
+                  w[W_ROLL] / 128.0f, w[W_PITCH] / 128.0f, w[W_YAW] / 128.0f, w[W_LIGHT],
+                  w[W_DAC], w[W_STATUS2] & 3, w[W_DAC_MEAS], w[W_XADC_RATE], w[W_DAC_RATE],
+                  (w[W_STATUS2] & 4) ? "SUN" : "ECLIPSE", (w[W_STATUS2] & 8) ? " TILT" : "",
+                  w[W_INJ] & 0xFF, (w[W_INJ] >> 8) & 0xFF,
+                  mqtt.connected() ? "up" : "down", (unsigned long)mqttSeq);
+    uint16_t st = (uint16_t)w[W_STATUS];
+    bool fresh = millis() - s.lastFrameMs < MOTOR_TIMEOUT_MS;
+    bool enA = fresh && ((st >> 3) & 1), enB = fresh && ((st >> 4) & 1);
+    int16_t ca = enA ? w[W_CMD_A] : 0, cb = enB ? w[W_CMD_B] : 0;
+    Serial.printf("  motors: A %s cmd %5d -> %s duty %4lu   B %s cmd %5d -> %s duty %4lu\n",
+                  enA ? "on " : "off", w[W_CMD_A], ca > 0 ? "D9(IA)" : ca < 0 ? "D8(IB)" : "none  ",
+                  (unsigned long)dutyOf(ca),
+                  enB ? "on " : "off", w[W_CMD_B], cb > 0 ? "D4(IA)" : cb < 0 ? "D5(IB)" : "none  ",
+                  (unsigned long)dutyOf(cb));
   }
 }

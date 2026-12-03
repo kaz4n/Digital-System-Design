@@ -43,6 +43,8 @@ module cubesat_core #(
     input  logic [15:0] sw,
     input  logic        btn_set_target, btn_recal,
     input  logic        btn_dac_sel,                // BTNR: cycle the DAC source
+    input  logic        btn_inj_crc,                // BTND: corrupt one byte of the next frame (CRC test)
+    input  logic        btn_inj_sync,               // BTNL: corrupt the sync bytes of the next frame
     output logic [15:0] led,
     output logic [5:0]  rgb,                        // {LED17 r,g,b, LED16 r,g,b}
 
@@ -206,7 +208,7 @@ module cubesat_core #(
 
 
   // ---------------------------------------------------------------- telemetry
-  localparam int N_WORDS   = 30;
+  localparam int N_WORDS   = 31;
   localparam int TELEM_DIV = CLK_HZ / TELEM_HZ;
 
   logic [$clog2(TELEM_DIV)-1:0] telem_cnt;
@@ -236,6 +238,7 @@ module cubesat_core #(
   // word i lives in bits [16*i +: 16]  (keep in sync with docs/telemetry_frame.md)
   logic [N_WORDS*16-1:0] words;
   assign words = {
+    inj_count,                   // 30  injected faults: [7:0] CRC, [15:8] sync
     xadc_conv_rate,              // 29  VAUX3 conversions per second
     status2,                     // 28
     dac_rate,                    // 27  DAC updates per second
@@ -261,11 +264,31 @@ module cubesat_core #(
     az, ay, ax                   //  2,  1,  0
   };
 
+  // ---------------------------------------------------------------- fault injection
+  // A button press arms one fault for the next frame; the counters let the
+  // receiver's error counts be compared with what was injected.
+  logic       inj_crc_press, inj_sync_press, inj_crc_arm, inj_sync_arm;
+  logic [15:0] inj_count;
+  debounce #(.CLK_HZ(CLK_HZ)) u_db_crc  (.clk, .reset, .in(btn_inj_crc),  .out(), .rise(inj_crc_press));
+  debounce #(.CLK_HZ(CLK_HZ)) u_db_sync (.clk, .reset, .in(btn_inj_sync), .out(), .rise(inj_sync_press));
+  always_ff @(posedge clk) begin
+    if (reset) begin inj_crc_arm <= 1'b0; inj_sync_arm <= 1'b0; inj_count <= '0; end
+    else begin
+      if (inj_crc_press)  inj_crc_arm  <= 1'b1;
+      if (inj_sync_press) inj_sync_arm <= 1'b1;
+      if (telem_tick) begin                       // the framer samples the arm flags now
+        inj_crc_arm  <= 1'b0;
+        inj_sync_arm <= 1'b0;
+        inj_count    <= inj_count + {7'd0, inj_sync_arm, 7'd0, inj_crc_arm};
+      end
+    end
+  end
+
   logic [7:0] tx_data;
   logic       tx_valid, tx_ready, framer_busy;
 
   telemetry_framer #(.N_WORDS(N_WORDS)) u_framer (
-    .clk, .reset, .send(telem_tick), .words,
+    .clk, .reset, .send(telem_tick), .words, .inject_crc(inj_crc_arm), .inject_sync(inj_sync_arm),
     .data(tx_data), .valid(tx_valid), .ready(tx_ready), .busy(framer_busy));
 
   uart_transmitter #(.CLK_HZ(CLK_HZ), .BAUD(BAUD)) u_uart (

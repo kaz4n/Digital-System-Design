@@ -1,16 +1,41 @@
 # Telemetry frame (FPGA → ESP32)
 
-UART 115200 baud, 8N1, 50 frames per second, 64 bytes per frame (5.56 ms on the wire, 28 % of the link).
+UART 115200 baud, 8N1, 50 frames per second, 66 bytes per frame (5.73 ms on the wire, 29 % of the link).
 
 | Byte | Value | Meaning |
 |---|---|---|
 | 0 | `0xAA` | sync 1 |
 | 1 | `0x55` | sync 2 |
-| 2 | `60` | LEN: number of payload bytes (30 words × 2) |
-| 3 … 62 | payload | 30 × int16, **little-endian** (low byte first) |
-| 63 | CHK | `(LEN + sum of payload bytes) mod 256` |
+| 2 | `62` | LEN: number of payload bytes (31 words × 2) |
+| 3 … 64 | payload | 31 × int16, **little-endian** (low byte first) |
+| 65 | CRC | CRC-8 over LEN + payload |
 
-The receiver looks for `AA 55`, checks LEN, adds up the bytes and compares against CHK. A frame with a wrong checksum is dropped.
+**CRC-8:** polynomial 0x07 (x⁸ + x² + x + 1), initial value 0x00, MSB first, no reflection, no final XOR (the "CRC-8/SMBUS" variant). Check value: CRC-8 of the ASCII bytes `123456789` = **0xF4**. Reference implementation: [tools/crc8.py](../tools/crc8.py); the same function is in `telemetry_framer.sv`, `frame_parser.h` and the testbenches. The two sync bytes are not included.
+
+## Mapping onto the brief's baseline frame
+
+| Brief field (bytes) | Our frame |
+|---|---|
+| Start delimiter `AA 55` (2) | bytes 0–1, identical |
+| Sequence (1) | word 22 `frame_count`, 16 bit (wraps after 21.8 min instead of 5 s) |
+| Primary value (2) | word 11 `roll`, Q9.7 degrees (the tilt estimate of Topic B) |
+| Auxiliary value (2) | word 10 `light` (XADC, UQ12.0) and word 24 `dac` (DAC command) |
+| Status (1) | words 21 `status` and 28 `status2` (validity, FSM states, wheel enables, fault flags) |
+| CRC-8 (1) | byte 65, verified by fault injection (BTND / BTNL, `tools/fault_inject.py`) |
+| (extension) | LEN byte + 26 more words: raw sensors, sensor-only angles, controller target/commands, rate counters, loopback |
+
+The brief allows extending the payload when transmitter, receiver and report agree: `cubesat_core.sv`, `frame_parser.h`, `telemetry_dump.py` and this table all use 31 words.
+
+## Receiver and recovery behaviour (ESP32 `frame_parser.h`)
+
+1. **Hunt** for `0xAA`; any other byte is counted in `bytes_skipped`.
+2. Next byte must be `0x55` (another `0xAA` restarts the frame), then LEN must be 62. Otherwise `header_errors++`.
+3. Collect 62 bytes while updating the CRC, then compare with the CRC byte. Mismatch: `crc_errors++`, the frame is dropped (it never reaches the motors, MQTT or the dashboard).
+4. **Resynchronisation:** after any failure the parser drops only the first byte of the failed candidate and re-scans the rest. A truncated frame or one with a missing byte therefore does not take the following frame down with it: its `AA 55` is found again.
+5. `lost_frames` = gaps in `frame_count` between consecutive good frames. A jump of 1000 or more is counted as an FPGA restart instead.
+6. Motors: a good frame refreshes the 200 ms watchdog. With no good frame for 200 ms both wheels stop.
+
+The same `frame_parser.h` is compiled on the laptop by `tools/fault_inject.py` and fed corrupted, truncated and garbage streams; results are in `docs/evidence/fault_inject.csv`.
 
 ## Payload words
 
@@ -46,6 +71,7 @@ The receiver looks for `AA 55`, checks LEN, adds up the bytes and compares again
 | 27 | dac_rate | DAC updates in the last second, FPGA-counted |
 | 28 | status2 | bit field, see below |
 | 29 | conv_rate | raw XADC conversions of VAUX3 in the last second (sequencer) |
+| 30 | inj_count | injected faults so far: bits 7:0 CRC (BTND), bits 15:8 sync (BTNL) |
 
 ## Status bits (word 21)
 
