@@ -33,7 +33,7 @@ module tb_top;
 
   cubesat_core #(.CLK_HZ(CLK_HZ), .BAUD(BAUD), .I2C_HZ(1_000_000), .SAMPLE_HZ(1000),
                  .TELEM_HZ(50), .STARTUP_MS(1), .MAG_TYPE(0), .CAL_LOG2(4),
-                 .LIGHT_HZ(20000), .SUN_DWELL(10)) dut (
+                 .LIGHT_HZ(20000), .SUN_DWELL(10), .INJ_GYRO(26200)) dut (
     .clk, .reset, .sw, .btn_set_target(btn_set), .btn_recal(btn_recal), .btn_dac_sel(1'b0), .btn_inj_crc(btn_crc), .btn_inj_sync(1'b0), .led, .rgb(),
     .scl_low, .sda_low, .sda_in(sda), .vauxp3(1'b0), .vauxn3(1'b0), .vauxp10(1'b0), .vauxn10(1'b0),
     .dac_pwm(), .dac_led(), .da2_sync_n(), .da2_dina(), .da2_dinb(), .da2_sclk(), .lat_strobe(), .uart_tx,
@@ -175,6 +175,20 @@ module tb_top;
       check("receiver rejected exactly one frame (CRC)", $itor(frames_bad - bad0), 1, 0);
       check("injection counter (CRC) = 1", $itor(w[30][7:0]), 1, 0);
     end
+
+    $display("--- 5. SW12: inject a gyro bias -> fused roll disagrees with the accelerometer");
+    check("no fault flags before injection", $itor(w[28][7:4]), 0, 0);
+    sw[12] = 1;
+    wait_frames(12);
+    check("status2: injection active", $itor(w[28][8]), 1, 0);
+    check("status2: ACC_DISAGREE flagged", $itor(w[28][4]), 1, 0);
+    check("fused roll pulled away from acc roll (> 10 deg)", (q7(w[11]) - q7(w[14]) > 10.0) ? 1 : 0, 1, 0);
+    check("policy: wheel B disabled", $itor(w[21][4]), 0, 0);
+    check("policy: wheel B command 0", $itor(w[20]), 0, 0);
+    sw[12] = 0;
+    wait_frames(12);
+    check("flag clears after the fault is removed", $itor(w[28][4]), 0, 0);
+    check("wheel B enabled again", $itor(w[21][4]), 1, 0);
 
     $display("--------------------------------------------");
     if (errors == 0) $display("PASS: whole system (%0d frames ok)", frames_ok);

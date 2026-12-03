@@ -44,6 +44,7 @@ module attitude_filter #(
     input  logic               sample_valid,
     input  logic signed [15:0] ax, ay, az, gx, gy, gz, mx, my, mz,
     input  logic               mpu_ok, mag_ok,
+    input  logic               acc_trust,        // 0 = shaking: no accelerometer correction (gyro only)
 
     output logic               out_valid,        // 1-clock pulse after each update
     output logic               calibrating,
@@ -81,7 +82,7 @@ module attitude_filter #(
 
   // ------------------------------------------------------------ latched inputs
   logic signed [15:0] s_ax, s_ay, s_az, s_gx, s_gy, s_gz, s_mx, s_my;
-  logic               s_mag_ok;
+  logic               s_mag_ok, s_acc_trust;
 
   // ------------------------------------------------------------ gyro bias
   logic signed [15:0]          bias_x, bias_y, bias_z;
@@ -159,7 +160,7 @@ module attitude_filter #(
       acc_roll <= '0; acc_pitch <= '0; mag_yaw <= '0;
       mag_yz <= '0;
       {s_ax, s_ay, s_az, s_gx, s_gy, s_gz, s_mx, s_my} <= '0;
-      s_mag_ok <= 1'b0;
+      s_mag_ok <= 1'b0; s_acc_trust <= 1'b1;
     end else begin
       out_valid <= 1'b0;
 
@@ -175,7 +176,7 @@ module attitude_filter #(
         F_IDLE: if (sample_valid && mpu_ok) begin
           s_ax <= ax; s_ay <= ay; s_az <= az;
           s_gx <= gx; s_gy <= gy; s_gz <= gz;
-          s_mx <= mx; s_my <= my; s_mag_ok <= mag_ok;
+          s_mx <= mx; s_my <= my; s_mag_ok <= mag_ok; s_acc_trust <= acc_trust;
           fs <= F_ROLL;
         end
 
@@ -217,8 +218,13 @@ module attitude_filter #(
             end
           end else begin
             // ---- complementary filter
-            roll  <= wrap180(pred_r + (err_r >>> K_ACC));
-            pitch <= wrap180(pred_p + (err_p >>> K_ACC));
+            if (s_acc_trust) begin
+              roll  <= wrap180(pred_r + (err_r >>> K_ACC));
+              pitch <= wrap180(pred_p + (err_p >>> K_ACC));
+            end else begin                    // shaking: |a| is not 1 g, the accelerometer angle is wrong
+              roll  <= pred_r;
+              pitch <= pred_p;
+            end
             if (s_mag_ok) yaw <= wrap180(pred_y + (err_y >>> K_MAG));
             else          yaw <= pred_y;      // no magnetometer: gyro only (drifts)
           end

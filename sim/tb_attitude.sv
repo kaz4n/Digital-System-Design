@@ -23,6 +23,7 @@ module tb_attitude;
   logic signed [16:0] rate_x, rate_y, rate_z;
   logic signed [15:0] roll_q7, pitch_q7, yaw_q7, acc_roll_q7, acc_pitch_q7, mag_yaw_q7;
 
+  logic acc_trust = 1'b1;
   attitude_filter #(.SAMPLE_HZ(SAMPLE_HZ)) dut (.*);
 
   // gyro bias the sensor "has" (the filter must remove it)

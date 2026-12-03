@@ -96,6 +96,10 @@ The ESP32 only drives a wheel while its enable bit is set, and stops both wheels
 | 1:0 | DAC source (BTNR cycles): 0 roll, 1 light, 2 wheel A command, 3 1 Hz triangle |
 | 2 | 1 = SUN, 0 = ECLIPSE (light hysteresis FSM; ECLIPSE turns the wheels off) |
 | 3 | tilt alarm: max(\|roll\|, \|pitch\|) went above 20°, clears below 15° |
-| 7:4 | reserved for fault flags |
+| 4 | ACC_DISAGREE: accelerometer angle and fused angle differ by > 10° for 40 samples (0.2 s); clears after 40 samples < 5°. Wheels off |
+| 5 | MAG_FAULT: magnetometer NACK or \|m\| outside 1000 … 5000 counts. Yaw from the gyro only |
+| 6 | SHAKE: \|a\| outside 0.60 … 1.30 g. Roll/pitch from the gyro only (no accelerometer correction) |
+| 7 | IMU_FAULT: MPU NACK or no IMU sample for 50 ms. Wheels off |
+| 8 | SW12 fault injection active (gyro x bias of +50 °/s inside the FPGA) |
 
 To add a value: append it to `words` in [top/cubesat_core.sv](../top/cubesat_core.sv) and raise `N_WORDS`. Then update `N_WORDS`/`LEN` and the `Word` enum in the Arduino sketch.

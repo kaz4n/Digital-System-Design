@@ -37,6 +37,7 @@ if {$design eq "step1"} {
     "$root/DAC/da2_driver.sv" \
     "$root/Attitude/cordic_atan2.sv" \
     "$root/Attitude/attitude_filter.sv" \
+    "$root/Attitude/fault_monitor.sv" \
     "$root/Motor/attitude_controller.sv" \
     "$root/Telemetry/telemetry_framer.sv" \
     "$root/Display/seven_seg_display.sv" \

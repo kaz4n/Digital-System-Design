@@ -88,11 +88,30 @@ Both multiplications use your `fp_mult` with saturation. Gains come from switche
 
 **The motors hang off the ESP32, not the FPGA.** `cmd_a` / `cmd_b` (and the "wheel enabled" status bits) go out in every telemetry frame, 50 times a second. The motor driver is an L9110S, which has two inputs per motor and no enable pin. The ESP32 puts a 20 kHz PWM with duty |cmd| / 4 on input IA when cmd > 0, or on IB when cmd < 0, and holds the other input low. If no good frame arrives for 200 ms it stops both wheels, so unplugging or reprogramming the FPGA can't leave a wheel running. 50 Hz is plenty for a reaction wheel: the wheel and the cube react far slower than 20 ms.
 
-## 7. `light_sensor`: XADC
-The Artix-7 has a 12-bit, 1 MSPS ADC built in. It is instantiated directly (no Vivado wizard needed) in **single channel, continuous** mode on auxiliary input 3. Every time a conversion finishes (`EOC`), its result register (DRP address 0x13) is read. A small filter `avg += (new − avg)/16` smooths the reading. In Verilator simulation, a ramp replaces the XADC.
+## 7. XADC path, moving average and the FSMs
+The Artix-7 has a 12-bit, 1 MSPS ADC built in, instantiated directly (no wizard). In Verilator simulation a stub produces the conversion stream.
+- `xadc_reader` runs the XADC in **continuous sequence mode** over VAUX3 (LDR) and VAUX10 (DAC loopback). Every conversion result is read through the DRP port at EOC (DADDR = CHANNEL).
+- `light_sensor` keeps the newest conversion of each channel and takes one sample of each at **1 kHz** (a clock enable, not a gated clock). `sample_valid` pulses for one clock when `light_raw`, `light` (16-sample moving average) and `dac_meas` are new.
+- `moving_average`: running sum `sum += new − oldest`, output `sum >> 4`. UQ12.0 in and out; the 16-bit sum cannot overflow (16 × 4095 < 65536). A step settles in exactly 16 samples (16 ms).
+- `hysteresis_fsm` (two states, T_LO < T_HI, optional dwell) is used twice: **SUN/ECLIPSE** on the filtered light (500 / 250, 100 ms dwell; ECLIPSE switches the wheels off = low-power mode) and the **tilt alarm** on max(|roll|, |pitch|) (20° / 15°).
+
+## 7b. DAC
+- `dac_source` picks the source (BTNR): roll angle (±90° → 0..4095), light, wheel A command, or a 1 Hz triangle, and saturates to 0..4095. A new code every 1 ms.
+- `pwm_dac`: 12-bit PWM at 25 MHz / 4096 = 6.1 kHz on JB1, the new duty is loaded only at the end of a period. An RC filter makes it a voltage, which VAUX10 reads back.
+- `da2_driver`: the Pmod DA2 protocol (SYNC low, 16 SCLK, 4 zero bits + 12 data bits, MSB first, DIN changes on the rising edge, the DAC samples on the falling edge), 6.25 MHz SCLK, both channels, inputs clamped to 0..4095. Its pins are on JC.
+
+## 7c. `fault_monitor`: sensor cross-checks and the fault policy
+| Check | Flag | What the design does |
+|---|---|---|
+| \|acc angle − fused angle\| > 10° for 0.2 s | ACC_DISAGREE | wheels off until it is < 5° for 0.2 s |
+| magnetometer NACK or \|m\| out of band | MAG_FAULT | `attitude_filter` gets `mag_ok = 0`: yaw from the gyro only |
+| \|a\| outside 0.6 … 1.3 g | SHAKE | `acc_trust = 0`: no accelerometer correction while shaking |
+| MPU NACK or no sample for 50 ms | IMU_FAULT | wheels off |
+
+**SW12** adds a +50 °/s bias to the gyro x reading inside the FPGA (a "gyro bias jump"). The fused roll drifts until the complementary filter balances it at about 50 °/s × 0.32 s ≈ 16° away from the accelerometer roll, so ACC_DISAGREE is raised after 0.2 s and the wheels stop. Switch it off and the flag clears.
 
 ## 8. `telemetry_framer`
-At 50 Hz it copies all 23 values (so they can't change halfway through a frame) and sends `AA 55 LEN payload CHK` through the UART. The format is in [telemetry_frame.md](telemetry_frame.md).
+At 50 Hz it copies all 31 values (so they can't change halfway through a frame) and sends `AA 55 LEN payload CRC8` through the UART. CRC-8 uses polynomial 0x07 over LEN + payload. BTND / BTNL corrupt the next frame on purpose (fault injection). The format is in [telemetry_frame.md](telemetry_frame.md).
 
 ## 9. `cubesat_core` / `top_cubesat`
 `cubesat_core` wires everything together and adds:

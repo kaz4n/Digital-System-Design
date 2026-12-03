@@ -37,7 +37,8 @@ module cubesat_core #(
     parameter int DAC_HZ     = 1000,   // DAC update rate
     parameter int SUN_HI     = 500,    // ECLIPSE -> SUN above this light level
     parameter int SUN_LO     = 250,    // SUN -> ECLIPSE below this (room ~900+, covered ~60)
-    parameter int SUN_DWELL  = 100     // samples (100 ms) to stay in a state before switching
+    parameter int SUN_DWELL  = 100,    // samples (100 ms) to stay in a state before switching
+    parameter int INJ_GYRO   = 6550    // SW12 fault injection: gyro x bias added (131 = 1 deg/s -> 50 deg/s)
 ) (
     input  logic        clk, reset,
     input  logic [15:0] sw,
@@ -125,12 +126,32 @@ module cubesat_core #(
   assign mx_body = MAG_ROT90 ? my       : mx;
   assign my_body = MAG_ROT90 ? 16'(-mx) : my;
 
+  // ---- sensor fault injection (SW12): a gyro bias jump on x, inside the FPGA.
+  // The fused roll then drifts away from the accelerometer roll and the
+  // fault monitor must flag the disagreement and switch the wheels off.
+  logic               inject_fault;
+  logic signed [16:0] gx_sum;
+  logic signed [15:0] gx_used;
+  assign inject_fault = sw_s[12];
+  assign gx_sum  = 17'(gx) + (inject_fault ? 17'(INJ_GYRO) : 17'sd0);
+  assign gx_used = (gx_sum > 17'sd32767) ? 16'sd32767 : (gx_sum < -17'sd32768) ? -16'sd32768 : 16'(gx_sum);
+
+  logic shake, acc_disagree, mag_fault, imu_fault;
+
   attitude_filter #(.SAMPLE_HZ(SAMPLE_HZ), .CAL_LOG2(CAL_LOG2)) u_att (
     .clk, .reset, .recal(recal_pulse),
-    .sample_valid, .ax, .ay, .az, .gx, .gy, .gz, .mx(mx_body), .my(my_body), .mz, .mpu_ok, .mag_ok,
+    .sample_valid, .ax, .ay, .az, .gx(gx_used), .gy, .gz, .mx(mx_body), .my(my_body), .mz, .mpu_ok,
+    .mag_ok(mag_ok && !mag_fault),              // magnetometer fault -> yaw from the gyro only
+    .acc_trust(!shake),                         // shaking -> no accelerometer correction
     .out_valid(att_valid), .calibrating,
     .roll, .pitch, .yaw, .acc_roll, .acc_pitch, .mag_yaw, .rate_x, .rate_y, .rate_z,
     .roll_q7, .pitch_q7, .yaw_q7, .acc_roll_q7, .acc_pitch_q7, .mag_yaw_q7);
+
+  // ---- sensor cross-checks (Attitude/fault_monitor.sv)
+  fault_monitor #(.CLK_HZ(CLK_HZ)) u_fault (
+    .clk, .reset, .sample_valid, .att_valid, .ax, .ay, .az, .mx(mx_body), .my(my_body), .mz,
+    .mpu_ok, .mag_ok, .roll, .pitch, .acc_roll, .acc_pitch,
+    .shake, .acc_disagree, .mag_fault, .imu_fault);
 
   // ---------------------------------------------------------------- target
   logic signed [31:0] target_yaw, target_roll;
@@ -150,7 +171,8 @@ module cubesat_core #(
   // ---------------------------------------------------------------- control
   logic               run_ok, en_a, en_b;
   logic signed [12:0] cmd_a, cmd_b;
-  assign run_ok = mpu_ok && !calibrating && sun;   // never spin the wheels on bad data; ECLIPSE = low power
+  // never spin the wheels on bad data: IMU fault, attitude disagreement, calibrating; ECLIPSE = low power
+  assign run_ok = mpu_ok && !calibrating && sun && !imu_fault && !acc_disagree;
   assign en_a   = sw_s[0] && run_ok;
   assign en_b   = sw_s[1] && run_ok;
 
@@ -232,7 +254,7 @@ module cubesat_core #(
     .x(target_yaw),  .y(target_yaw_q7),  .ovf(unused_ovf[1]), .inx(unused_inx[1]));
 
   logic [15:0] status, status2;
-  assign status2 = {10'd0, 1'b0, 1'b0, tilt_alarm, sun, dac_sel};   // bits 7:4 reserved for fault flags
+  assign status2 = {7'd0, inject_fault, imu_fault, shake, mag_fault, acc_disagree, tilt_alarm, sun, dac_sel};
   assign status = {sw_s[11:8], sw_s[7:4], 1'b0, sw_s[3], sw_s[2], en_b, en_a, calibrating, mag_ok, mpu_ok};
 
   // word i lives in bits [16*i +: 16]  (keep in sync with docs/telemetry_frame.md)
@@ -323,14 +345,16 @@ module cubesat_core #(
 
   // RGB LEDs at 1/16 brightness (full brightness is blinding)
   //   LED16: DAC source  0 red (roll), 1 green (light), 2 blue (wheel A), 3 white (triangle)
-  //   LED17: green = SUN, blue = ECLIPSE, red = tilt alarm
+  //   LED17: green = SUN, blue = ECLIPSE, red = tilt alarm or a sensor fault
   logic dim;
   assign dim = (blink[3:0] == 4'd0);
   assign rgb[2] = dim && (dac_sel == 2'd0 || dac_sel == 2'd3);   // LED16 red
   assign rgb[1] = dim && (dac_sel == 2'd1 || dac_sel == 2'd3);   // LED16 green
   assign rgb[0] = dim && (dac_sel == 2'd2 || dac_sel == 2'd3);   // LED16 blue
-  assign rgb[5] = dim && tilt_alarm;                             // LED17 red
-  assign rgb[4] = dim && sun && !tilt_alarm;                     // LED17 green
-  assign rgb[3] = dim && !sun && !tilt_alarm;                    // LED17 blue
+  logic any_fault;
+  assign any_fault = tilt_alarm || acc_disagree || mag_fault || shake || imu_fault;
+  assign rgb[5] = dim && any_fault;                              // LED17 red: tilt alarm or sensor fault
+  assign rgb[4] = dim && sun && !any_fault;                      // LED17 green
+  assign rgb[3] = dim && !sun && !any_fault;                     // LED17 blue
 
 endmodule

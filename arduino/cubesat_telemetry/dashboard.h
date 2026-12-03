@@ -109,6 +109,39 @@ const char DASHBOARD_HTML[] PROGMEM = R"==DASH==(<!doctype html>
   </section>
 
   <section class="panel">
+    <h2>Control state (FPGA FSMs + fault policy)</h2>
+    <div class="flags" id="ctrlflags"></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">
+      SUN/ECLIPSE: light hysteresis FSM (eclipse = wheels off). Tilt alarm: |roll| or |pitch| &gt; 20° (clears &lt; 15°).
+      ACC DISAGREE: accelerometer vs fused angle &gt; 10° for 0.2 s → wheels off. MAG FAULT → yaw from gyro only.
+      SHAKE → gyro only. IMU FAULT → wheels off. SW12 injects a gyro bias.</p>
+  </section>
+
+  <section class="panel">
+    <h2>DAC output (PWM DAC on JB1, loopback on VAUX10)</h2>
+    <div class="row"><span>code</span><div class="bar"><i id="dacbar" style="left:0;width:0"></i></div><span id="dac">–</span></div>
+    <table>
+      <tr><th></th><th>value</th></tr>
+      <tr><td>source (BTNR)</td><td id="dacsrc">–</td></tr>
+      <tr><td>commanded at RC node</td><td id="dacv">–</td></tr>
+      <tr><td>measured by XADC (loopback)</td><td id="dacmv">–</td></tr>
+      <tr><td>DAC updates / s (FPGA counter)</td><td id="dacrate">–</td></tr>
+    </table>
+    <canvas id="dacChart" style="height:120px;margin-top:8px"></canvas>
+    <div class="legend"><span style="color:var(--warn)">■ commanded (V)</span><span style="color:var(--yaw)">■ measured loopback (V)</span></div>
+  </section>
+
+  <section class="panel wide">
+    <h2>Communication</h2>
+    <table>
+      <tr><th>UART link (ESP32 parser)</th><th>frames/s</th><th>frames ok</th><th>CRC errors</th><th>header errors</th><th>lost frames</th><th>bytes skipped</th><th>injected CRC / sync</th></tr>
+      <tr><td></td><td id="c-fps"></td><td id="c-ok"></td><td id="c-crc"></td><td id="c-hdr"></td><td id="c-lost"></td><td id="c-skip"></td><td id="c-inj"></td></tr>
+      <tr><th>latency / rates</th><th>latency (ms)</th><th>min..max (1 s)</th><th>XADC samples/s</th><th>XADC conv/s</th><th>MQTT</th><th>MQTT msgs</th><th>Wi-Fi RSSI</th></tr>
+      <tr><td></td><td id="c-lat"></td><td id="c-latr"></td><td id="c-xadc"></td><td id="c-conv"></td><td id="c-mqtt"></td><td id="c-mseq"></td><td id="c-rssi"></td></tr>
+    </table>
+  </section>
+
+  <section class="panel">
     <h2>Digital sensors (I²C)</h2>
     <table>
       <tr><th></th><th>x</th><th>y</th><th>z</th></tr>
@@ -116,13 +149,13 @@ const char DASHBOARD_HTML[] PROGMEM = R"==DASH==(<!doctype html>
       <tr><td>gyro (°/s)</td><td id="gx"></td><td id="gy"></td><td id="gz"></td></tr>
       <tr><td>mag (raw)</td><td id="mx"></td><td id="my"></td><td id="mz"></td></tr>
     </table>
-    <p style="margin:8px 0 0">MPU6050 temperature: <b id="temp">–</b> °C</p>
+    <p style="margin:8px 0 0">MPU6500 temperature: <b id="temp">–</b> °C</p>
   </section>
 
   <section class="panel">
     <h2>Analog sensor (LDR via XADC)</h2>
     <div class="row"><span>light</span><div class="bar"><i id="lightbar" style="left:0;width:0"></i></div><span id="light">–</span></div>
-    <p class="muted" style="font-size:12px;margin:0 0 12px">0 … 4095 = 0 … 1 V on the XADC input. Higher = brighter.
+    <p class="muted" style="font-size:12px;margin:0 0 12px">0 … 4095 = 0 … 1 V on the XADC input (16-sample moving average, raw <b id="lightraw">–</b>). Higher = brighter.
       <b id="sun"></b></p>
     <h2>Reaction wheels</h2>
     <div class="row"><span>A (yaw)</span><div class="bar center"><i id="barA"></i></div><span id="cmdA">–</span></div>
@@ -135,7 +168,8 @@ const char DASHBOARD_HTML[] PROGMEM = R"==DASH==(<!doctype html>
 // ------------------------------------------------------------------ settings
 const POLL_MS = 50;                       // ask the ESP32 for data 20x per second
 const HISTORY = 200;                      // points in the chart (10 s)
-const SUN_LEVEL = 3000;                   // light above this = "facing the light"
+const DAC_SRC = ['roll angle', 'light', 'wheel A command', '1 Hz triangle'];
+const VNODE_FS = 0.825;                   // RC node full scale: 3.3 V x 10k / 40k
 // flip a sign here if the 3D cube turns the wrong way compared to the real one
 const SIGN = { roll: 1, pitch: 1, yaw: 1 };
 
@@ -143,6 +177,7 @@ const SIGN = { roll: 1, pitch: 1, yaw: 1 };
 const demo = !location.protocol.startsWith('http') || new URLSearchParams(location.search).has('demo');
 const $ = id => document.getElementById(id);
 const hist = { roll: [], pitch: [], yaw: [] };
+const dacHist = { cmd: [], meas: [] };
 
 // ------------------------------------------------------------------ demo data
 let t0 = performance.now();
@@ -151,7 +186,7 @@ function demoFrame() {
   const roll = 25 * Math.sin(t * 0.7), pitch = 15 * Math.sin(t * 0.45 + 1), yaw = ((t * 20) % 360) - 180;
   const r = roll * Math.PI / 180, p = pitch * Math.PI / 180, h = yaw * Math.PI / 180;
   const light = Math.round(2000 + 1800 * Math.sin(t * 0.3));
-  return {
+  const d = {
     ok: true, age: 0, fps: 50, good: Math.round(t * 50), bad: 0,
     roll, pitch, yaw, accRoll: roll + (Math.random() - .5), accPitch: pitch + (Math.random() - .5),
     magYaw: yaw + (Math.random() - .5) * 2, tgtRoll: 0, tgtYaw: 0,
@@ -160,8 +195,17 @@ function demoFrame() {
     gx: Math.round(131 * 17.5 * Math.cos(t * 0.7)), gy: Math.round(131 * 6.75 * Math.cos(t * 0.45 + 1)), gz: 131 * 20,
     mx: Math.round(3000 * Math.cos(h)), my: Math.round(-3000 * Math.sin(h)), mz: 500, temp: 27.4, light,
     cmdA: Math.max(-4095, Math.min(4095, Math.round(-yaw * 32))), cmdB: Math.round(-roll * 64), count: 0,
-    mpuOk: 1, magOk: 1, cal: 0, enA: 1, enB: 1, invA: 0, invB: 0, kp: 64, kd: 8, motors: 1
+    mpuOk: 1, magOk: 1, cal: 0, enA: 1, enB: 1, invA: 0, invB: 0, kp: 64, kd: 8, motors: 1,
+    light_raw: light + Math.round((Math.random() - .5) * 40),
+    dac_value: Math.round(2048 + 2047 * (2 * Math.abs(((t % 1.024) / 1.024) - 0.5) * 2 - 1)), dac_source: 3,
+    dac_meas: 0, dac_rate_hz: 1000, xadc_rate_hz: 1000, conv_rate_hz: 18601,
+    sun: light > 500 ? 1 : 0, tilt_alarm: Math.abs(roll) > 20 ? 1 : 0, fault_acc: 0, fault_mag: 0, fault_shake: 0,
+    fault_imu: 0, fault_inject: 0, frames_ok: Math.round(t * 50), crc_errors: 0, header_errors: 0, lost_frames: 0,
+    bytes_skipped: 0, inj_crc: 0, inj_sync: 0, latency_us: 6300, latency_min_us: 6200, latency_max_us: 6500,
+    mqtt: 1, mqtt_seq: Math.round(t * 2), rssi: -55
   };
+  d.dac_meas = Math.round(d.dac_value * 0.806);
+  return d;
 }
 
 // ------------------------------------------------------------------ drawing
@@ -197,9 +241,40 @@ function show(d) {
   for (const k of ['mx', 'my', 'mz']) $(k).textContent = d[k];
   $('temp').textContent = d.temp.toFixed(1);
 
-  $('light').textContent = d.light;
+  $('light').textContent = d.light; $('lightraw').textContent = d.light_raw;
   $('lightbar').style.width = (100 * d.light / 4095) + '%';
-  $('sun').textContent = d.light > SUN_LEVEL ? '☀ facing the light' : '';
+  $('sun').textContent = d.sun ? '☀ SUN' : '● ECLIPSE (wheels off)';
+
+  // control state
+  $('ctrlflags').innerHTML =
+    flag(d.sun ? 'SUN' : 'ECLIPSE', 1, d.sun ? 'ok' : 'warn') +
+    flag(d.tilt_alarm ? 'TILT ALARM' : 'tilt ok', 1, d.tilt_alarm ? 'bad' : 'ok') +
+    flag('ACC DISAGREE', d.fault_acc, 'bad') + flag('MAG FAULT', d.fault_mag, 'bad') +
+    flag('SHAKE', d.fault_shake, 'warn') + flag('IMU FAULT', d.fault_imu, 'bad') +
+    flag('SW12 injection ' + (d.fault_inject ? 'ON' : 'off'), d.fault_inject, 'warn') +
+    flag('wheel A ' + (d.enA ? 'enabled' : 'off'), d.enA, 'ok') +
+    flag('wheel B ' + (d.enB ? 'enabled' : 'off'), d.enB, 'ok');
+
+  // DAC
+  const vcmd = d.dac_value / 4096 * VNODE_FS, vmeas = d.dac_meas / 4096;
+  $('dac').textContent = d.dac_value;
+  $('dacbar').style.width = (100 * d.dac_value / 4095) + '%';
+  $('dacsrc').textContent = d.dac_source + ' · ' + DAC_SRC[d.dac_source];
+  $('dacv').textContent = vcmd.toFixed(3) + ' V';
+  $('dacmv').textContent = vmeas.toFixed(3) + ' V (code ' + d.dac_meas + ')';
+  $('dacrate').textContent = d.dac_rate_hz;
+  dacHist.cmd.push(vcmd); dacHist.meas.push(vmeas);
+  if (dacHist.cmd.length > HISTORY) { dacHist.cmd.shift(); dacHist.meas.shift(); }
+
+  // communication
+  $('c-fps').textContent = d.fps; $('c-ok').textContent = d.frames_ok; $('c-crc').textContent = d.crc_errors;
+  $('c-hdr').textContent = d.header_errors; $('c-lost').textContent = d.lost_frames;
+  $('c-skip').textContent = d.bytes_skipped; $('c-inj').textContent = d.inj_crc + ' / ' + d.inj_sync;
+  $('c-lat').textContent = d.latency_us ? (d.latency_us / 1000).toFixed(2) : 'no strobe';
+  $('c-latr').textContent = (d.latency_min_us / 1000).toFixed(2) + '..' + (d.latency_max_us / 1000).toFixed(2);
+  $('c-xadc').textContent = d.xadc_rate_hz; $('c-conv').textContent = d.conv_rate_hz;
+  $('c-mqtt').innerHTML = flag(d.mqtt ? 'connected' : 'down', 1, d.mqtt ? 'ok' : 'bad');
+  $('c-mseq').textContent = d.mqtt_seq; $('c-rssi').textContent = d.rssi ? d.rssi + ' dBm' : '–';
 
   for (const [k, bar] of [['cmdA', 'barA'], ['cmdB', 'barB']]) {
     const v = d[k], pct = 50 * Math.abs(v) / 4095;
@@ -210,7 +285,7 @@ function show(d) {
   $('kp').textContent = d.kp; $('kd').textContent = d.kd;
 
   $('flags').innerHTML =
-    flag('MPU6050', d.mpuOk, 'ok') + flag('magnetometer', d.magOk, 'ok') +
+    flag('MPU6500', d.mpuOk, 'ok') + flag('magnetometer', d.magOk, 'ok') +
     flag(d.cal ? 'calibrating gyro…' : 'gyro calibrated', !d.cal, 'ok') +
     flag('wheel A ' + (d.enA ? 'on' : 'off'), d.enA, 'warn') +
     flag('wheel B ' + (d.enB ? 'on' : 'off'), d.enB, 'warn') +
@@ -219,6 +294,27 @@ function show(d) {
 
   for (const k of ['roll', 'pitch', 'yaw']) { hist[k].push(d[k]); if (hist[k].length > HISTORY) hist[k].shift(); }
   drawChart();
+  drawDac();
+}
+
+function drawDac() {
+  const c = $('dacChart'), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const y = v => h - 4 - (v / 1.0) * (h - 8);
+  g.strokeStyle = css.getPropertyValue('--line'); g.lineWidth = 1;
+  g.fillStyle = css.getPropertyValue('--muted'); g.font = '11px system-ui';
+  for (const v of [0, 0.5, 1.0]) { g.beginPath(); g.moveTo(32, y(v)); g.lineTo(w, y(v)); g.stroke(); g.fillText(v.toFixed(1) + 'V', 0, y(v) + 4); }
+  for (const [k, col] of [['cmd', '--warn'], ['meas', '--yaw']]) {
+    const pts = dacHist[k];
+    g.strokeStyle = css.getPropertyValue(col); g.lineWidth = 2; g.beginPath();
+    pts.forEach((v, i) => { const x = 32 + (w - 32) * i / (HISTORY - 1); i ? g.lineTo(x, y(v)) : g.moveTo(x, y(v)); });
+    g.stroke();
+  }
 }
 
 function drawChart() {
