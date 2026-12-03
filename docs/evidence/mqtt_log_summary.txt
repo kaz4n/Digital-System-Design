@@ -1,0 +1,1 @@
+MQTT log 'mqtt_log': 242 messages in 120.7 s, interval mean 500.9 ms, min 157.4 ms, max 852.3 ms, stdev 87.3 ms, missing mqtt_seq 0; target <= 1000 ms: MET

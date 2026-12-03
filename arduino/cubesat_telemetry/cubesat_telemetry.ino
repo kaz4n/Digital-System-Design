@@ -291,6 +291,7 @@ void startWifi() {
                 WiFi.softAPIP().toString().c_str());
   if (strlen(WIFI_SSID) > 0) {
     WiFi.setAutoReconnect(true);
+    WiFi.setSleep(false);                  // no modem sleep: otherwise packets wait for the next beacon (bunched MQTT)
     WiFi.begin(WIFI_SSID, WIFI_PASS);      // does not wait: loop() reports when it is connected
     Serial.printf("Joining Wi-Fi \"%s\" in the background\n", WIFI_SSID);
   }
@@ -302,6 +303,7 @@ void mqttService() {
   if (mqtt.connected()) { mqtt.loop(); return; }
   if (millis() < mqttNextTry) return;
   // blocking for at most the socket timeout, but only in loop(): the UART task keeps running
+  net.setNoDelay(true);                    // send each publish at once (no Nagle buffering)
   if (mqtt.connect("cubesat-esp32", TOPIC_ST, 0, true, "offline")) {
     mqtt.publish(TOPIC_ST, "online", true);
     Serial.printf("MQTT connected to %s:%d\n", MQTT_HOST, MQTT_PORT);
