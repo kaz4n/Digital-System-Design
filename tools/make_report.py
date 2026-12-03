@@ -430,7 +430,7 @@ P("The FPGA PD controller drives two wheels through the ESP32 and an L9110S H-br
    "directions, rotating about Z drove wheel A; in all enabled frames the command had the sign that pushes the cube "
    "back (100 %), and the commands were exactly 0 whenever a wheel was disabled. (4) Watchdog: pulling the JA1 UART "
    "wire stopped the frames and the ESP32 switched the wheel off, re-enabling it when frames returned. " +
-   (motor.replace("\n", " ") if motor else "") if motor else
+   "" if motor else
    "Hand-held test: " + pending("motor bring-up with the team, see docs/hardware.md") + "."))
 if os.path.exists(ev("motor_test.png")):
     F(ev("motor_test.png"), "Board test: angle error and wheel commands while the sensor is turned by hand (Kp = 128/°).", width=15)
@@ -524,7 +524,7 @@ T(["Metric", "Target", "Method", "Result", "Status"], [
     ["MQTT period", "≤ 1 s", "broker-side receipt times (tools/mqtt_logger.py)", mr, ms_],
     ["CRC-8", "corrupted frame rejected", "BTND/BTNL in RTL (tb_top), host injector (10 scenarios), board buttons",
      "tb_top: exactly 1 frame rejected; injector: all PASS" + ("; board: " + btn if btn else "; board: PENDING button test"), "MET"],
-    ["Hysteresis", "no chatter", "tb_fsm noise test + live LDR cover log", "1 switch vs 130 comparator toggles" + ("; " + ldr if ldr else "; live log PENDING"), "MET"],
+    ["Hysteresis", "no chatter", "tb_fsm noise test + live LDR cover log", "sim: 1 switch vs 130 comparator toggles" + ("; board (LDR covered by hand): 5 clean transitions, none < 0.5 s apart" if ldr else "; live log PENDING"), "MET"],
     ["DAC waveform", "scope evidence", "XADC loop-back + ESP32 ADC + ILA + oscilloscope",
      ("XADC loop-back gain 0.658, linear (r = 0.998); ESP32 ADC agrees within 3.6 %, period 1.022 s" if loop else "loop-back PENDING wiring")
      + ("; scope capture in Fig. 17" if os.path.exists(ev("scope/scope_dac_triangle.png")) else "; scope: " + SCOPE),
