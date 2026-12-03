@@ -1,14 +1,14 @@
 # Telemetry frame (FPGA → ESP32)
 
-UART 115200 baud, 8N1, 50 frames per second, 50 bytes per frame.
+UART 115200 baud, 8N1, 50 frames per second, 64 bytes per frame (5.56 ms on the wire, 28 % of the link).
 
 | Byte | Value | Meaning |
 |---|---|---|
 | 0 | `0xAA` | sync 1 |
 | 1 | `0x55` | sync 2 |
-| 2 | `46` | LEN: number of payload bytes (23 words × 2) |
-| 3 … 48 | payload | 23 × int16, **little-endian** (low byte first) |
-| 49 | CHK | `(LEN + sum of payload bytes) mod 256` |
+| 2 | `60` | LEN: number of payload bytes (30 words × 2) |
+| 3 … 62 | payload | 30 × int16, **little-endian** (low byte first) |
+| 63 | CHK | `(LEN + sum of payload bytes) mod 256` |
 
 The receiver looks for `AA 55`, checks LEN, adds up the bytes and compares against CHK. A frame with a wrong checksum is dropped.
 
@@ -39,6 +39,13 @@ The receiver looks for `AA 55`, checks LEN, adds up the bytes and compares again
 | 20 | cmd_b | wheel B (roll) command, −4095 … +4095. **The ESP32 drives the motor from this** |
 | 21 | status | bit field, see below |
 | 22 | frame_count | increments every frame (wraps at 65535) |
+| 23 | light_raw | last unfiltered XADC light sample (VAUX3), 0 … 4095 = 0 … 1 V |
+| 24 | dac | DAC code being output (PWM DAC and Pmod DA2 channel A), 0 … 4095 |
+| 25 | dac_meas | DAC loopback: XADC VAUX10 code of the RC-filter node, 0 … 4095 = 0 … 1 V |
+| 26 | xadc_rate | light samples (`sample_valid` pulses) in the last second, FPGA-counted |
+| 27 | dac_rate | DAC updates in the last second, FPGA-counted |
+| 28 | status2 | bit field, see below |
+| 29 | conv_rate | raw XADC conversions of VAUX3 in the last second (sequencer) |
 
 ## Status bits (word 21)
 
@@ -55,5 +62,14 @@ The ESP32 only drives a wheel while its enable bit is set, and stops both wheels
 | 6 | wheel B inverted (SW3) |
 | 11:8 | Kp switch value SW[7:4] (Kp = value × 16 per degree) |
 | 15:12 | Kd switch value SW[11:8] (Kd = value × 4 per °/s) |
+
+## Status bits 2 (word 28)
+
+| Bit | Meaning |
+|---|---|
+| 1:0 | DAC source (BTNR cycles): 0 roll, 1 light, 2 wheel A command, 3 1 Hz triangle |
+| 2 | 1 = SUN, 0 = ECLIPSE (light hysteresis FSM; ECLIPSE turns the wheels off) |
+| 3 | tilt alarm: max(\|roll\|, \|pitch\|) went above 20°, clears below 15° |
+| 7:4 | reserved for fault flags |
 
 To add a value: append it to `words` in [top/cubesat_core.sv](../top/cubesat_core.sv) and raise `N_WORDS`. Then update `N_WORDS`/`LEN` and the `Word` enum in the Arduino sketch.

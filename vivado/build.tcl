@@ -26,7 +26,15 @@ if {$design eq "step1"} {
     "$root/fixed point/fp_mult.sv" \
     "$root/I2C/i2c_master.sv" \
     "$root/I2C/sensor_reader.sv" \
+    "$root/XADC/xadc_reader.sv" \
     "$root/XADC/light_sensor.sv" \
+    "$root/Filter/moving_average.sv" \
+    "$root/Control/hysteresis_fsm.sv" \
+    "$root/Control/debounce.sv" \
+    "$root/Control/rate_counter.sv" \
+    "$root/DAC/dac_source.sv" \
+    "$root/DAC/pwm_dac.sv" \
+    "$root/DAC/da2_driver.sv" \
     "$root/Attitude/cordic_atan2.sv" \
     "$root/Attitude/attitude_filter.sv" \
     "$root/Motor/attitude_controller.sv" \

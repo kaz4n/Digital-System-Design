@@ -16,6 +16,15 @@ set_property -dict { PACKAGE_PIN C12 IOSTANDARD LVCMOS33 } [get_ports { CPU_RESE
 ## Buttons
 set_property -dict { PACKAGE_PIN N17 IOSTANDARD LVCMOS33 } [get_ports { BTNC }];
 set_property -dict { PACKAGE_PIN M18 IOSTANDARD LVCMOS33 } [get_ports { BTNU }];
+set_property -dict { PACKAGE_PIN M17 IOSTANDARD LVCMOS33 } [get_ports { BTNR }];
+
+## RGB LEDs
+set_property -dict { PACKAGE_PIN N15 IOSTANDARD LVCMOS33 } [get_ports { LED16_R }];
+set_property -dict { PACKAGE_PIN M16 IOSTANDARD LVCMOS33 } [get_ports { LED16_G }];
+set_property -dict { PACKAGE_PIN R12 IOSTANDARD LVCMOS33 } [get_ports { LED16_B }];
+set_property -dict { PACKAGE_PIN N16 IOSTANDARD LVCMOS33 } [get_ports { LED17_R }];
+set_property -dict { PACKAGE_PIN R11 IOSTANDARD LVCMOS33 } [get_ports { LED17_G }];
+set_property -dict { PACKAGE_PIN G14 IOSTANDARD LVCMOS33 } [get_ports { LED17_B }];
 
 ## Switches (SW8 and SW9 are in a 1.8 V bank on the Nexys A7)
 set_property -dict { PACKAGE_PIN J15 IOSTANDARD LVCMOS33 } [get_ports { SW[0] }];
@@ -78,9 +87,27 @@ set_property -dict { PACKAGE_PIN D4  IOSTANDARD LVCMOS33 } [get_ports { UART_RXD
 set_property -dict { PACKAGE_PIN C17 IOSTANDARD LVCMOS33 } [get_ports { ja_uart_tx }];   # JA1
 set_property -dict { PACKAGE_PIN D18 IOSTANDARD LVCMOS33 PULLUP TRUE } [get_ports { ja_i2c_sda }];   # JA2
 set_property -dict { PACKAGE_PIN E18 IOSTANDARD LVCMOS33 PULLUP TRUE } [get_ports { ja_i2c_scl }];   # JA3
+set_property -dict { PACKAGE_PIN G17 IOSTANDARD LVCMOS33 } [get_ports { ja_lat_strobe }];   # JA4 -> ESP32 D2
 ## (the internal pull-ups are weak; the sensor breakout boards' 4.7k-10k pull-ups do the real work)
 
 
 ## JXADC: LDR on analog input VAUX3
 set_property -dict { PACKAGE_PIN A13 IOSTANDARD LVCMOS33 } [get_ports { vauxp3 }];     # JXADC1 (XA1_P)
 set_property -dict { PACKAGE_PIN A14 IOSTANDARD LVCMOS33 } [get_ports { vauxn3 }];     # JXADC7 (XA1_N)
+
+## JXADC: DAC loopback (RC node of the PWM DAC) on VAUX10, must stay <= 1.0 V
+set_property -dict { PACKAGE_PIN A15 IOSTANDARD LVCMOS33 } [get_ports { vauxp10 }];    # JXADC2 (XA2_P)
+set_property -dict { PACKAGE_PIN A16 IOSTANDARD LVCMOS33 } [get_ports { vauxn10 }];    # JXADC8 (XA2_N)
+
+## Pmod JB: PWM DAC
+set_property -dict { PACKAGE_PIN D14 IOSTANDARD LVCMOS33 } [get_ports { jb_dac_pwm }];  # JB1 -> RC filter
+set_property -dict { PACKAGE_PIN F16 IOSTANDARD LVCMOS33 } [get_ports { jb_dac_led }];  # JB2 -> 1k -> LED
+
+## Pmod JC: Pmod DA2 (pin 1 SYNC, 2 DINA, 3 DINB, 4 SCLK)
+set_property -dict { PACKAGE_PIN K1  IOSTANDARD LVCMOS33 } [get_ports { jc_da2_sync_n }];   # JC1
+set_property -dict { PACKAGE_PIN F6  IOSTANDARD LVCMOS33 } [get_ports { jc_da2_dina }];     # JC2
+set_property -dict { PACKAGE_PIN J2  IOSTANDARD LVCMOS33 } [get_ports { jc_da2_dinb }];     # JC3
+set_property -dict { PACKAGE_PIN G6  IOSTANDARD LVCMOS33 } [get_ports { jc_da2_sclk }];     # JC4
+
+## Slow outputs: no timing requirement relative to the clock
+set_false_path -to [get_ports { jb_dac_pwm jb_dac_led jc_da2_* ja_lat_strobe LED16_* LED17_* }]

@@ -29,8 +29,8 @@
 //   GET /data    latest frame as JSON (the page asks ~20 times per second)
 //
 // Frame from the FPGA (see docs/telemetry_frame.md):
-//   0xAA 0x55 LEN(46) payload[46] CHK     CHK = (LEN + payload bytes) mod 256
-//   payload = 23 little-endian int16 words
+//   0xAA 0x55 LEN(60) payload[60] CHK     CHK = (LEN + payload bytes) mod 256
+//   payload = 30 little-endian int16 words
 // ============================================================================
 #include <WiFi.h>
 #include <WebServer.h>
@@ -51,13 +51,14 @@ const int      PWM_BITS = 10;      // duty 0..1023 (cmd 0..4095 is divided by 4)
 const uint32_t MOTOR_TIMEOUT_MS = 200;
 
 // ---------------------------------------------------------------- frame
-const int N_WORDS = 23;
+const int N_WORDS = 30;
 const int LEN     = N_WORDS * 2;
 
 enum Word {
   W_AX, W_AY, W_AZ, W_TEMP, W_GX, W_GY, W_GZ, W_MX, W_MY, W_MZ, W_LIGHT,
   W_ROLL, W_PITCH, W_YAW, W_ACC_ROLL, W_ACC_PITCH, W_MAG_YAW,
-  W_TGT_ROLL, W_TGT_YAW, W_CMD_A, W_CMD_B, W_STATUS, W_COUNT
+  W_TGT_ROLL, W_TGT_YAW, W_CMD_A, W_CMD_B, W_STATUS, W_COUNT,
+  W_LIGHT_RAW, W_DAC, W_DAC_MEAS, W_XADC_RATE, W_DAC_RATE, W_STATUS2, W_CONV_RATE
 };
 
 int16_t  words[N_WORDS];           // last good frame
@@ -150,7 +151,7 @@ void handleData() {
   // q7 = degrees * 128
   auto deg = [](int16_t v) { return v / 128.0f; };
   uint16_t st = (uint16_t)words[W_STATUS];
-  char json[900];
+  char json[1200];
   snprintf(json, sizeof(json),
     "{\"ok\":%s,\"age\":%lu,\"fps\":%lu,\"good\":%lu,\"bad\":%lu,"
     "\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
@@ -160,7 +161,9 @@ void handleData() {
     "\"mx\":%d,\"my\":%d,\"mz\":%d,\"temp\":%.2f,\"light\":%d,"
     "\"cmdA\":%d,\"cmdB\":%d,\"count\":%u,"
     "\"mpuOk\":%d,\"magOk\":%d,\"cal\":%d,\"enA\":%d,\"enB\":%d,\"invA\":%d,\"invB\":%d,"
-    "\"kp\":%d,\"kd\":%d,\"motors\":%d}",
+    "\"kp\":%d,\"kd\":%d,\"motors\":%d,"
+    "\"lightRaw\":%d,\"dac\":%d,\"dacMeas\":%d,\"xadcRate\":%d,\"dacRate\":%d,\"convRate\":%u,"
+    "\"dacSrc\":%d,\"sun\":%d,\"tilt\":%d}",
     haveFrame ? "true" : "false", (unsigned long)(millis() - lastFrameMs), (unsigned long)frameRate,
     (unsigned long)framesOk, (unsigned long)framesBad,
     deg(words[W_ROLL]), deg(words[W_PITCH]), deg(words[W_YAW]),
@@ -170,7 +173,9 @@ void handleData() {
     words[W_MX], words[W_MY], words[W_MZ], words[W_TEMP] / 340.0f + 36.53f, words[W_LIGHT],
     words[W_CMD_A], words[W_CMD_B], (uint16_t)words[W_COUNT],
     st & 1, (st >> 1) & 1, (st >> 2) & 1, (st >> 3) & 1, (st >> 4) & 1, (st >> 5) & 1, (st >> 6) & 1,
-    ((st >> 8) & 0xF) * 16, ((st >> 12) & 0xF) * 4, motorsOn ? 1 : 0);
+    ((st >> 8) & 0xF) * 16, ((st >> 12) & 0xF) * 4, motorsOn ? 1 : 0,
+    words[W_LIGHT_RAW], words[W_DAC], words[W_DAC_MEAS], words[W_XADC_RATE], words[W_DAC_RATE],
+    (uint16_t)words[W_CONV_RATE], words[W_STATUS2] & 3, (words[W_STATUS2] >> 2) & 1, (words[W_STATUS2] >> 3) & 1);
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", json);
 }
@@ -219,9 +224,12 @@ void loop() {
     frameRate = framesThisSecond;
     framesThisSecond = 0;
     if (haveFrame) {
-      Serial.printf("frames/s %lu  ok %lu  bad %lu  roll %.1f pitch %.1f yaw %.1f  light %d\n",
+      Serial.printf("frames/s %lu  ok %lu  bad %lu  roll %.1f pitch %.1f yaw %.1f  light %d  dac %d (src %d) meas %d  xadc %d/s dac %d/s conv %u/s  %s%s\n",
                     (unsigned long)frameRate, (unsigned long)framesOk, (unsigned long)framesBad,
-                    words[W_ROLL] / 128.0f, words[W_PITCH] / 128.0f, words[W_YAW] / 128.0f, words[W_LIGHT]);
+                    words[W_ROLL] / 128.0f, words[W_PITCH] / 128.0f, words[W_YAW] / 128.0f, words[W_LIGHT],
+                    words[W_DAC], words[W_STATUS2] & 3, words[W_DAC_MEAS], words[W_XADC_RATE], words[W_DAC_RATE],
+                    (uint16_t)words[W_CONV_RATE], (words[W_STATUS2] & 4) ? "SUN" : "ECLIPSE",
+                    (words[W_STATUS2] & 8) ? " TILT-ALARM" : "");
       // what the motor driver gets right now (which input has PWM, duty 0..1023)
       uint16_t st = (uint16_t)words[W_STATUS];
       bool fresh = (millis() - lastFrameMs) < MOTOR_TIMEOUT_MS;

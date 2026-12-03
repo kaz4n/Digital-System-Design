@@ -24,7 +24,10 @@ Only the sensors are wired to the FPGA. The FPGA does all the maths, including t
 | `fixed point/` | fixed-point converter, multiplier, add/sub, shift (used by the filter and controller) |
 | `UART Controller/` | baud generator, UART transmitter, `uart_transmitter` wrapper |
 | `I2C/` | `i2c_master` (byte level), `sensor_reader` (MPU6050 + magnetometer) |
-| `XADC/` | `light_sensor`: LDR through the XADC |
+| `XADC/` | `xadc_reader` (XADC sequencer: VAUX3 LDR + VAUX10 DAC loopback), `light_sensor` (1 kHz `sample_valid`, moving average) |
+| `Filter/` | `moving_average` (16-sample running sum) |
+| `Control/` | `hysteresis_fsm` (sun/eclipse, tilt alarm), `debounce`, `rate_counter` |
+| `DAC/` | `pwm_dac` (JB1), `da2_driver` (Pmod DA2 SPI on JC), `dac_source` (source mux + 1 Hz triangle) |
 | `Attitude/` | `cordic_atan2`, `attitude_filter` (complementary filter) |
 | `Motor/` | `attitude_controller` (PD controller; its commands go to the ESP32 in the telemetry) |
 | `Telemetry/` | `telemetry_framer` (frame format in [docs/telemetry_frame.md](docs/telemetry_frame.md)) |
@@ -39,7 +42,7 @@ Only the sensors are wired to the FPGA. The FPGA does all the maths, including t
 
 **1. Simulate (Ubuntu or WSL, needs Verilator ≥ 5):**
 ```bash
-bash sim/run.sh all        # 7 testbenches, each prints PASS/FAIL
+bash sim/run.sh all        # 11 testbenches, each prints PASS/FAIL
 bash sim/run.sh top        # just the whole-system test (~1 min)
 bash sim/synth_check.sh    # optional: Yosys synthesis + resource count
 ```
@@ -70,12 +73,13 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 |---|---|
 | BTNU | recalibrate gyro (hold the cube still ~1.3 s) |
 | BTNC | hold current attitude (sets the target) |
+| BTNR | next DAC source: roll / light / wheel A / 1 Hz triangle |
 | SW0 / SW1 | wheel A (yaw) / wheel B (roll) on |
 | SW2 / SW3 | invert wheel A / B |
 | SW7..4 | Kp (×16 per degree) |
 | SW11..8 | Kd (×4 per °/s) |
 | SW15..13 | 7-segment display: 000 roll `r`, 001 pitch `P`, 010 yaw `Y`, 011 light `L`, 100 wheel A `A`, 101 wheel B `b`, 110 target roll `t`, 111 compass `C` (angles in degrees, 0.1 steps) |
-| LED0 heartbeat · LED1 MPU ok · LED2 mag ok · LED3 calibrating · LED4/5 wheels · LED15..8 light | |
+| LED0 heartbeat · LED1 MPU ok · LED2 mag ok · LED3 calibrating · LED4/5 wheels · LED6 SUN · LED7 tilt alarm · LED15..8 light | |
 
 ## What has been verified and what hasn't
 

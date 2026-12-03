@@ -77,12 +77,41 @@ V = 3.3 × 10k / (25k + R_LDR). The LDR's resistance **drops** as light increase
 
 (Exact values depend on your LDR. For the full range without clipping, make the top resistor at least 23 kΩ, e.g. add a 10 kΩ in series with the 15 kΩ. That is optional: no code change is needed either way.)
 
+## DAC output (PWM DAC on JB, Pmod DA2 on JC) and loopback
+
+The course asks for a Pmod DA2. We have none, so the instructor approved a **PWM DAC**: JB1 outputs a 6.1 kHz PWM whose duty = code / 4096, and an RC filter turns it into a voltage. The Pmod DA2 driver still runs and its SPI lines are on **JC1..JC4** (SYNC, DINA, DINB, SCLK); plug a DA2 into the top row of JC and it outputs the same code on channel A (and 4095 − code on B).
+
+```
+JB1 (PWM, 0/3.3 V) ──[10k]──[10k]──[10k]──┬──────────► JXADC pin 2 (XA2_P = VAUX10)
+                                          │  └───────► Nano A0 (ESP32 ADC, second "scope")
+                                    [10k] ┴ [10 µF +]
+                                          │
+GND (JB pin 5) ───────────────────────────┴──────────► JXADC pin 8 (XA2_N)
+
+JB2 (same PWM) ──[1k]──►|── GND        LED: brightness follows the DAC value
+JA4 (latency strobe) ─────────────────────────────────► Nano D2
+```
+
+| Quantity | Value |
+|---|---|
+| Divider | 10 k / (30 k + 10 k) = 0.25 → full scale 3.3 V × 0.25 = **0.825 V** (< 1.0 V XADC limit) |
+| Code at the XADC | dac_meas ≈ code × 0.825 V / 1.0 V = **0.806 × code** (4095 → ~3300) |
+| Filter | R_th = 30 k ∥ 10 k = 7.5 kΩ, C = 10 µF → τ = 75 ms, f_c = 2.1 Hz |
+| Ripple at 6.1 kHz | ≈ 0.825 V × D(1−D) × T / τ ≈ 0.45 mV at 50 % (< 2 LSB) |
+| 1 Hz triangle | passes with ~75 ms lag and slightly rounded corners |
+
+- Never connect the PWM pin straight to JXADC: 3.3 V is safe for the pin but reads as 4095 (above 1 V).
+- With 4.7 µF instead of 10 µF: τ = 35 ms, f_c = 4.5 Hz, ripple ≈ 1 mV (4 LSB). Fine too.
+- **BTNR** cycles the DAC source: 0 roll angle (±90° → 0..4095), 1 light, 2 wheel A command, 3 1 Hz triangle (default after reset). RGB LED16 shows it: red, green, blue, white.
+
 ## Arduino Nano ESP32
 
 | Nano pin | Connect to |
 |---|---|
 | D0 (RX0) | JA pin 1 (UART TX from FPGA) |
 | D9, D8, D4, D5 | L9110S motor inputs (see above) |
+| D2 | JA4 latency strobe |
+| A0 | DAC RC node (optional, ESP32-ADC scope) |
 | GND | JA GND |
 | USB-C | laptop (power + Serial Monitor) |
 
@@ -95,6 +124,7 @@ V = 3.3 × 10k / (25k + R_LDR). The LDR's resistance **drops** as light increase
 | CPU RESET (red) | reset everything; gyro calibration starts again |
 | **BTNU** | recalibrate gyro: keep the cube still for ~1.3 s (LED3 on while calibrating) |
 | **BTNC** | "hold this attitude": target = current yaw and roll |
+| **BTNR** | next DAC source (roll, light, wheel A, triangle) |
 | SW0 / SW1 | enable wheel A (yaw) / wheel B (roll) |
 | SW2 / SW3 | invert wheel A / wheel B direction |
 | SW7..SW4 | Kp = value × 16 PWM counts per degree (e.g. 0100 → 64) |
@@ -107,7 +137,11 @@ V = 3.3 × 10k / (25k + R_LDR). The LDR's resistance **drops** as light increase
 | LED2 | magnetometer OK |
 | LED3 | calibrating gyro |
 | LED4 / LED5 | wheel A / wheel B is being driven |
+| LED6 | SUN (light above the hysteresis threshold); off = ECLIPSE, wheels off |
+| LED7 | tilt alarm (\|roll\| or \|pitch\| > 20°) |
 | LED15..LED8 | light level bar |
+| RGB LED16 | DAC source: red roll, green light, blue wheel A, white triangle |
+| RGB LED17 | green SUN, blue ECLIPSE, red tilt alarm |
 
 ## Bring-up order (do it one piece at a time)
 

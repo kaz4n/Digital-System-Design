@@ -32,19 +32,34 @@ module cubesat_core #(
     parameter int STARTUP_MS = 100,
     parameter int MAG_TYPE   = 0,      // 0 = QMC5883L, 1 = HMC5883L, 2 = QMC5883P
     parameter bit MAG_ROT90  = 0,      // 1 = magnetometer turned 90 deg vs the MPU (see below)
-    parameter int CAL_LOG2   = 8
+    parameter int CAL_LOG2   = 8,
+    parameter int LIGHT_HZ   = 1000,   // XADC sample rate after decimation (sample_valid)
+    parameter int DAC_HZ     = 1000,   // DAC update rate
+    parameter int SUN_HI     = 500,    // ECLIPSE -> SUN above this light level
+    parameter int SUN_LO     = 250,    // SUN -> ECLIPSE below this (room ~900+, covered ~60)
+    parameter int SUN_DWELL  = 100     // samples (100 ms) to stay in a state before switching
 ) (
     input  logic        clk, reset,
     input  logic [15:0] sw,
     input  logic        btn_set_target, btn_recal,
+    input  logic        btn_dac_sel,                // BTNR: cycle the DAC source
     output logic [15:0] led,
+    output logic [5:0]  rgb,                        // {LED17 r,g,b, LED16 r,g,b}
 
     // I2C (open drain)
     output logic        scl_low, sda_low,
     input  logic        sda_in,
 
-    // light sensor analog pins
-    input  logic        vauxp3, vauxn3,
+    // analog pins: VAUX3 = LDR, VAUX10 = DAC loopback (RC node)
+    input  logic        vauxp3, vauxn3, vauxp10, vauxn10,
+
+    // DAC outputs
+    output logic        dac_pwm,                    // JB1: PWM DAC -> RC filter
+    output logic        dac_led,                    // JB2: same PWM -> LED (brightness = DAC value)
+    output logic        da2_sync_n, da2_dina, da2_dinb, da2_sclk,   // JC1..4: Pmod DA2
+
+    // latency strobe: high for 100 us when a telemetry frame latches its data (JA4 -> ESP32 D2)
+    output logic        lat_strobe,
 
     // UART to ESP32 (telemetry, including the wheel commands)
     output logic        uart_tx,
@@ -77,8 +92,20 @@ module cubesat_core #(
     .clk, .reset, .scl_low, .sda_low, .sda_in,
     .sample_valid, .ax, .ay, .az, .gx, .gy, .gz, .temp, .mx, .my, .mz, .mpu_ok, .mag_ok);
 
-  logic [11:0] light, light_raw;
-  light_sensor u_light (.clk, .reset, .vauxp3, .vauxn3, .light, .light_raw);
+  // XADC: conversion stream -> 1 kHz samples, moving average (sample_valid handshake)
+  logic        conv_valid, light_valid, light_conv;
+  logic [4:0]  conv_chan;
+  logic [11:0] conv_code, light, light_raw, dac_meas;
+  xadc_reader u_xadc (.clk, .reset, .vauxp3, .vauxn3, .vauxp10, .vauxn10,
+                      .conv_valid, .conv_chan, .conv_code);
+  light_sensor #(.CLK_HZ(CLK_HZ), .SAMPLE_HZ(LIGHT_HZ)) u_light (
+    .clk, .reset, .conv_valid, .conv_chan, .conv_code,
+    .sample_valid(light_valid), .light_raw, .light, .dac_meas, .light_conv);
+
+  // FSM 1: sun / eclipse with hysteresis on the filtered light (0 = ECLIPSE)
+  logic sun;
+  hysteresis_fsm #(.W(12), .T_HI(SUN_HI), .T_LO(SUN_LO), .DWELL(SUN_DWELL)) u_sun (
+    .clk, .reset, .in_valid(light_valid), .value(light), .state(sun), .changed());
 
   // ---------------------------------------------------------------- attitude
   logic               att_valid, calibrating;
@@ -121,7 +148,7 @@ module cubesat_core #(
   // ---------------------------------------------------------------- control
   logic               run_ok, en_a, en_b;
   logic signed [12:0] cmd_a, cmd_b;
-  assign run_ok = mpu_ok && !calibrating;          // never spin the wheels on bad data
+  assign run_ok = mpu_ok && !calibrating && sun;   // never spin the wheels on bad data; ECLIPSE = low power
   assign en_a   = sw_s[0] && run_ok;
   assign en_b   = sw_s[1] && run_ok;
 
@@ -132,9 +159,54 @@ module cubesat_core #(
     .yaw, .roll, .target_yaw, .target_roll, .rate_z, .rate_x,
     .cmd_a, .cmd_b);
 
+  // FSM 2: tilt alarm, max(|roll|, |pitch|) in Q9.7 degrees: OK -> ALARM above 20, back below 15
+  logic [15:0] tilt_abs, abs_roll, abs_pitch;
+  logic        tilt_alarm;
+  assign abs_roll  = roll_q7[15]  ? 16'(-roll_q7)  : roll_q7;     // |angle| fits: max 180 deg = 23040
+  assign abs_pitch = pitch_q7[15] ? 16'(-pitch_q7) : pitch_q7;
+  always_ff @(posedge clk) tilt_abs <= reset ? '0 : (abs_roll > abs_pitch ? abs_roll : abs_pitch);
+  logic att_valid_d;
+  always_ff @(posedge clk) att_valid_d <= reset ? 1'b0 : att_valid;
+  hysteresis_fsm #(.W(16), .T_HI(20*128), .T_LO(15*128), .DWELL(0)) u_tilt (
+    .clk, .reset, .in_valid(att_valid_d), .value(tilt_abs), .state(tilt_alarm), .changed());
+
+  // ---------------------------------------------------------------- DAC
+  // BTNR cycles the source: 0 roll, 1 light, 2 wheel A command, 3 1 Hz triangle
+  logic       dac_sel_press;
+  logic [1:0] dac_sel;
+  debounce #(.CLK_HZ(CLK_HZ)) u_db_dac (.clk, .reset, .in(btn_dac_sel), .out(), .rise(dac_sel_press));
+  always_ff @(posedge clk) dac_sel <= reset ? 2'd3 : dac_sel + 2'(dac_sel_press);
+
+  localparam int DAC_DIV = CLK_HZ / DAC_HZ;
+  logic [$clog2(DAC_DIV)-1:0] dac_t;
+  logic                       dac_tick;
+  always_ff @(posedge clk) begin
+    dac_tick <= reset ? 1'b0 : (dac_t == $bits(dac_t)'(DAC_DIV - 1));
+    dac_t    <= (reset || dac_t == $bits(dac_t)'(DAC_DIV - 1)) ? '0 : dac_t + 1'b1;
+  end
+
+  logic        dac_valid, dac_update, da2_ready;
+  logic [11:0] dac_code;
+  dac_source u_dac_src (.clk, .reset, .tick(dac_tick), .sel(dac_sel),
+                        .roll_q7, .light, .cmd_a, .out_valid(dac_valid), .code(dac_code));
+  pwm_dac u_pwm (.clk, .reset, .in_valid(dac_valid), .code(dac_code), .pwm(dac_pwm), .update(dac_update));
+  assign dac_led = dac_pwm;
+  // Pmod DA2 gets the same code on channel A and the inverse on channel B
+  // (not plugged in on our board, but the SPI lines are live for the ILA / a scope)
+  da2_driver u_da2 (.clk, .reset, .in_valid(dac_valid), .in_ready(da2_ready),
+                    .value_a(16'(dac_code)), .value_b(16'(12'd4095 - dac_code)),
+                    .sync_n(da2_sync_n), .dina(da2_dina), .dinb(da2_dinb), .sclk(da2_sclk),
+                    .code_a(), .code_b());
+
+  // ---------------------------------------------------------------- rate counters (per second)
+  logic [15:0] xadc_rate, xadc_conv_rate, dac_rate;
+  rate_counter #(.CLK_HZ(CLK_HZ)) u_rate_xadc (.clk, .reset, .pulse(light_valid), .rate(xadc_rate));
+  rate_counter #(.CLK_HZ(CLK_HZ)) u_rate_conv (.clk, .reset, .pulse(light_conv),  .rate(xadc_conv_rate));
+  rate_counter #(.CLK_HZ(CLK_HZ)) u_rate_dac  (.clk, .reset, .pulse(dac_update),  .rate(dac_rate));
+
 
   // ---------------------------------------------------------------- telemetry
-  localparam int N_WORDS   = 23;
+  localparam int N_WORDS   = 30;
   localparam int TELEM_DIV = CLK_HZ / TELEM_HZ;
 
   logic [$clog2(TELEM_DIV)-1:0] telem_cnt;
@@ -157,12 +229,20 @@ module cubesat_core #(
   fixed_point_converter #(.IN_W(32), .IN_F(16), .OUT_W(16), .OUT_F(7)) cv_ty (
     .x(target_yaw),  .y(target_yaw_q7),  .ovf(unused_ovf[1]), .inx(unused_inx[1]));
 
-  logic [15:0] status;
+  logic [15:0] status, status2;
+  assign status2 = {10'd0, 1'b0, 1'b0, tilt_alarm, sun, dac_sel};   // bits 7:4 reserved for fault flags
   assign status = {sw_s[11:8], sw_s[7:4], 1'b0, sw_s[3], sw_s[2], en_b, en_a, calibrating, mag_ok, mpu_ok};
 
   // word i lives in bits [16*i +: 16]  (keep in sync with docs/telemetry_frame.md)
   logic [N_WORDS*16-1:0] words;
   assign words = {
+    xadc_conv_rate,              // 29  VAUX3 conversions per second
+    status2,                     // 28
+    dac_rate,                    // 27  DAC updates per second
+    xadc_rate,                   // 26  light samples (sample_valid) per second
+    {4'd0, dac_meas},            // 25  loopback: VAUX10 code of the RC node
+    {4'd0, dac_code},            // 24  DAC code being output
+    {4'd0, light_raw},           // 23  unfiltered light sample
     frame_count,                 // 22
     status,                      // 21
     16'(cmd_b), 16'(cmd_a),      // 20, 19
@@ -191,6 +271,16 @@ module cubesat_core #(
   uart_transmitter #(.CLK_HZ(CLK_HZ), .BAUD(BAUD)) u_uart (
     .clk, .reset, .data(tx_data), .valid(tx_valid), .ready(tx_ready), .tx(uart_tx));
 
+  // latency strobe: 100 us pulse when the framer latches the words for a frame
+  localparam int STROBE_CLKS = CLK_HZ / 10_000;
+  logic [$clog2(STROBE_CLKS+1)-1:0] strobe_t;
+  always_ff @(posedge clk) begin
+    if (reset)                strobe_t <= '0;
+    else if (telem_tick)      strobe_t <= $bits(strobe_t)'(STROBE_CLKS);
+    else if (strobe_t != 0)   strobe_t <= strobe_t - 1'b1;
+  end
+  assign lat_strobe = (strobe_t != 0);
+
   // ---------------------------------------------------------------- 7-segment display
   seven_seg_display #(.CLK_HZ(CLK_HZ)) u_display (
     .clk, .reset, .sel(sw_s[15:13]),
@@ -206,6 +296,18 @@ module cubesat_core #(
   always_comb
     for (int i = 0; i < 8; i++) light_bar[i] = (light[11:9] >= 3'(i)) && (light != 0);
 
-  assign led = {light_bar, 2'b00, (cmd_b != 0), (cmd_a != 0), calibrating, mag_ok, mpu_ok, blink[25]};
+  assign led = {light_bar, tilt_alarm, sun, (cmd_b != 0), (cmd_a != 0), calibrating, mag_ok, mpu_ok, blink[25]};
+
+  // RGB LEDs at 1/16 brightness (full brightness is blinding)
+  //   LED16: DAC source  0 red (roll), 1 green (light), 2 blue (wheel A), 3 white (triangle)
+  //   LED17: green = SUN, blue = ECLIPSE, red = tilt alarm
+  logic dim;
+  assign dim = (blink[3:0] == 4'd0);
+  assign rgb[2] = dim && (dac_sel == 2'd0 || dac_sel == 2'd3);   // LED16 red
+  assign rgb[1] = dim && (dac_sel == 2'd1 || dac_sel == 2'd3);   // LED16 green
+  assign rgb[0] = dim && (dac_sel == 2'd2 || dac_sel == 2'd3);   // LED16 blue
+  assign rgb[5] = dim && tilt_alarm;                             // LED17 red
+  assign rgb[4] = dim && sun && !tilt_alarm;                     // LED17 green
+  assign rgb[3] = dim && !sun && !tilt_alarm;                    // LED17 blue
 
 endmodule

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decode the FPGA telemetry stream and print it.
 
-Frame: AA 55 LEN <23 x int16 little-endian> CHK, 50 Hz, 115200 8N1.
+Frame: AA 55 LEN <30 x int16 little-endian> CHK, 50 Hz, 115200 8N1.
 CHK = (LEN + sum(payload)) & 0xFF.  See docs/telemetry_frame.md.
 
 Usage:
@@ -12,10 +12,12 @@ import struct
 import sys
 import time
 
-LEN = 46  # 23 words * 2 bytes
+N_WORDS = 30
+LEN = 2 * N_WORDS
 NAMES = ["ax", "ay", "az", "temp", "gx", "gy", "gz", "mx", "my", "mz",
          "light", "roll", "pitch", "yaw", "acc_roll", "acc_pitch", "mag_yaw",
-         "target_roll", "target_yaw", "cmd_a", "cmd_b", "status", "frame_count"]
+         "target_roll", "target_yaw", "cmd_a", "cmd_b", "status", "frame_count",
+         "light_raw", "dac", "dac_meas", "xadc_rate", "dac_rate", "status2", "conv_rate"]
 Q97 = {"roll", "pitch", "yaw", "acc_roll", "acc_pitch", "mag_yaw",
        "target_roll", "target_yaw"}  # Q9.7 degrees: divide by 128
 
@@ -25,7 +27,7 @@ def checksum(payload):
 
 
 def make_frame(words):
-    payload = struct.pack("<23h", *words)
+    payload = struct.pack(f"<{N_WORDS}h", *words)
     return bytes([0xAA, 0x55, LEN]) + payload + bytes([checksum(payload)])
 
 
@@ -56,7 +58,7 @@ class Decoder:
             payload = bytes(self.buf[3:3 + LEN])
             if checksum(payload) == self.buf[3 + LEN]:
                 self.good += 1
-                frames.append(dict(zip(NAMES, struct.unpack("<23h", payload))))
+                frames.append(dict(zip(NAMES, struct.unpack(f"<{N_WORDS}h", payload))))
                 del self.buf[:3 + LEN + 1]
             else:
                 self.bad += 1
@@ -76,7 +78,7 @@ def show(f):
 
 
 def selftest():
-    words = list(range(-11, 12))
+    words = list(range(-11, 12)) + [0] * (N_WORDS - 23)
     words[21] = 0x1B  # status
     stream = make_frame(words) * 3
     bad = bytearray(make_frame(words)); bad[10] ^= 1          # corrupt payload

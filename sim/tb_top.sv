@@ -32,9 +32,11 @@ module tb_top;
   wire         sda = ~(sda_low | mpu_low | mag_low);
 
   cubesat_core #(.CLK_HZ(CLK_HZ), .BAUD(BAUD), .I2C_HZ(1_000_000), .SAMPLE_HZ(1000),
-                 .TELEM_HZ(50), .STARTUP_MS(1), .MAG_TYPE(0), .CAL_LOG2(4)) dut (
-    .clk, .reset, .sw, .btn_set_target(btn_set), .btn_recal(btn_recal), .led,
-    .scl_low, .sda_low, .sda_in(sda), .vauxp3(1'b0), .vauxn3(1'b0), .uart_tx,
+                 .TELEM_HZ(50), .STARTUP_MS(1), .MAG_TYPE(0), .CAL_LOG2(4),
+                 .LIGHT_HZ(20000), .SUN_DWELL(10)) dut (
+    .clk, .reset, .sw, .btn_set_target(btn_set), .btn_recal(btn_recal), .btn_dac_sel(1'b0), .led, .rgb(),
+    .scl_low, .sda_low, .sda_in(sda), .vauxp3(1'b0), .vauxn3(1'b0), .vauxp10(1'b0), .vauxn10(1'b0),
+    .dac_pwm(), .dac_led(), .da2_sync_n(), .da2_dina(), .da2_dinb(), .da2_sclk(), .lat_strobe(), .uart_tx,
     .seg(), .dp(), .an());
 
   i2c_slave_model #(.ADDR(7'h68)) mpu (.scl, .sda, .sda_low(mpu_low));
@@ -63,7 +65,7 @@ module tb_top;
   endtask
 
   // ---------------------------------------------------------------- UART receiver + frame parser
-  logic signed [15:0] w [23];        // words of the last good frame
+  logic signed [15:0] w [30];        // words of the last good frame
   int frames_ok = 0, frames_bad = 0;
 
   initial begin : uart_rx
@@ -81,11 +83,11 @@ module tb_top;
       case (state)
         0: state = (b == 8'hAA) ? 1 : 0;
         1: state = (b == 8'h55) ? 2 : (b == 8'hAA ? 1 : 0);
-        2: begin len = b; sum = b; idx = 0; state = (b == 46) ? 3 : 0; end
+        2: begin len = b; sum = b; idx = 0; state = (b == 60) ? 3 : 0; end
         3: begin payload[idx] = b; sum += b; idx++; if (idx == len) state = 4; end
         4: begin
              if (b == sum) begin
-               for (int i = 0; i < 23; i++) w[i] = {payload[2*i+1], payload[2*i]};
+               for (int i = 0; i < 30; i++) w[i] = {payload[2*i+1], payload[2*i]};
                frames_ok++;
              end else frames_bad++;
              state = 0;
@@ -136,6 +138,12 @@ module tb_top;
     check("target_roll set at end of calibration", q7(w[17]), 20, 0.1);
     check("light (sim ramp) is non-zero", (w[10] > 0) ? 1 : 0, 1, 0);
     check("wheel B command ~ 0 at target", $itor(w[20]), 0, 10);
+    check("status2: SUN (light above threshold)", $itor(w[28][2]), 1, 0);
+    check("status2: no tilt alarm at roll 20 deg (needs > 20)", $itor(w[28][3]), 0, 0);
+    check("status2: DAC source = 3 (triangle) after reset", $itor(w[28][1:0]), 3, 0);
+    check("dac_meas = loopback stub value", $itor(w[25]), 1234, 0);
+    check("light_raw (sim ramp) > 1000", (w[23] > 1000) ? 1 : 0, 1, 0);
+    check("dac code within 0..4095", (w[24] >= 0 && w[24] <= 4095) ? 1 : 0, 1, 0);
 
     $display("--- 2. cube pushed to roll 25 deg, wheel B must push back");
     set_pose(25, 30);
@@ -144,6 +152,7 @@ module tb_top;
     check("wheel B cmd = 64 * (target - roll)", $itor(w[20]), 64.0 * (q7(w[17]) - q7(w[11])), 6);
     check("wheel B cmd is about -320", $itor(w[20]), -320, 15);
     check("wheel A off (SW0 = 0)", $itor(w[19]), 0, 0);
+    check("tilt alarm: roll 25 deg > 20 deg", $itor(w[28][3]), 1, 0);
 
     $display("--- 3. press BTNC: hold the new attitude");
     btn_set = 1; repeat (100) @(posedge clk); btn_set = 0;
