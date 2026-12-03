@@ -63,4 +63,5 @@ module tb_motor;
     $display("--------------------------------------------");
     $finish;
   end
+  initial begin $dumpfile("tb_motor.vcd"); $dumpvars(0, tb_motor); end
 endmodule

@@ -533,6 +533,14 @@ T(["Testbench", "Stimulus", "Checks", "Result"],
 F(os.path.join(EV, "sim", "da2_timing.png"), "Simulated Pmod DA2 frame (tb_dac): 16 SCLK cycles while SYNC is low, data stable on every falling edge, decoded 0x0A5A / 0x05A5.")
 F(os.path.join(EV, "sim", "i2c_transaction.png"), "Simulated complete I²C burst read (tb_sensor_reader): START, 0x68+W, 0x3B, repeated START, 0x68+R, 14 bytes, STOP.")
 F(os.path.join(EV, "sim", "uart_frame.png"), "Simulated UART bytes on the wire (tb_uart_transmitter).", width=14)
+P("**More testbench waveforms** (tools/vcd_figures2.py renders them from the VCD files of the testbenches):")
+for _n, _c, _w in (
+    ("crc_frames.png", "tb_framer: bytes on the UART for normal frames, a BTND frame (payload bit flipped, CRC of the true data) and a BTNL frame (sync byte broken).", 16),
+    ("fault_monitor.png", "tb_fault: disagreement input against the thresholds and the four fault flags; the flag needs 40 consecutive samples and clears only below 5°.", 16),
+    ("dac_monitor.png", "tb_dacmon: analog loop-back against the commanded code; DAC_FAULT after exactly 100 samples with the wire off, cleared after 100 with it back.", 16),
+    ("attitude_fusion.png", "tb_attitude: complementary-filter output against the accelerometer and magnetometer angles (roll step and ramp, yaw wrap-around).", 16),
+    ("pd_law.png", "tb_motor: RTL wheel command against the real-number PD law, including saturation; no deviation at the test points.", 10)):
+    F(os.path.join(EV, "sim", _n), _c, width=_w)
 P("**Integration on hardware with the on-chip logic analyzer (ILA).** A debug build (vivado/build_ila.tcl) adds an ILA "
   "(65 536 samples at 25 MHz = 2.62 ms) on the DA2 lines, PWM, sample_valid, DAC update, I²C, UART TX and the latency "
   "strobe; vivado/ila_capture.tcl triggers and exports CSV in batch mode. Results: " + (ila or "").replace("\n", "; ") + ".")

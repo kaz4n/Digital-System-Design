@@ -89,4 +89,5 @@ module tb_framer;
     $display("--------------------------------------------");
     $finish;
   end
+  initial begin $dumpfile("tb_framer.vcd"); $dumpvars(0, tb_framer); end
 endmodule

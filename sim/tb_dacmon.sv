@@ -62,4 +62,5 @@ module tb_dacmon;
     $display("--------------------------------------------");
     $finish;
   end
+  initial begin $dumpfile("tb_dacmon.vcd"); $dumpvars(0, tb_dacmon); end
 endmodule

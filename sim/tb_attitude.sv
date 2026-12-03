@@ -124,4 +124,5 @@ module tb_attitude;
     $display("--------------------------------------------");
     $finish;
   end
+  initial begin $dumpfile("tb_attitude.vcd"); $dumpvars(0, tb_attitude); end
 endmodule
