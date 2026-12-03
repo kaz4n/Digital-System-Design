@@ -275,6 +275,24 @@ T(["Module", "Key ports", "Handshake / timing", "Notes"], [
     ["telemetry_framer", "send, words, inject_* → data, valid/ready", "valid/ready to UART", "CRC-8, latched words"],
     ["uart_transmitter", "data, valid/ready → tx", "valid/ready", "115200 8N1 from a baud clock enable"],
 ], widths=[2.7, 5.4, 4.2, 4.3], caption="Main module interfaces", size=8)
+P("**I²C error and timeout behaviour.** The master never waits on the bus: it has no clock stretching, so every "
+  "command takes a fixed 4 × 9 quarter-bit periods and a transaction cannot hang, even with SDA stuck. Errors are detected "
+  "at three levels: (1) a missing ACK on the address byte clears mpu_ok / mag_ok for that job (status bits 0/1; tested "
+  "with a missing device in tb_sensor_reader); (2) fault_monitor raises IMU_FAULT when no new sample arrives for 50 ms "
+  "(10 sample periods), which covers a stuck or disconnected bus; (3) both switch the wheels off. On the board, the ILA "
+  "capture (Fig. 11) shows a complete read with real data: ax = 0xFD70 = −656 → −0.040 g, ay = 0x0190 = 400 → 0.024 g, "
+  "az = 0x3700 = 14080 → 0.86 g (cube level and at rest; this MPU6500 reads 0.86 g on its z axis).")
+P("**Constraints (excerpt of constraints/nexys_a7.xdc).** Pin locations were checked against the Digilent Nexys A7 master XDC:")
+T(["Port", "Package pin", "Pmod / header pin", "Function"], [
+    ["vauxp3 / vauxn3", "A13 / A14", "JXADC 1 / 7", "LDR divider, XADC VAUX3"],
+    ["vauxp10 / vauxn10", "A15 / A16", "JXADC 2 / 8", "DAC loop-back, XADC VAUX10"],
+    ["ja_uart_tx", "C17", "JA1", "UART TX → ESP32 D0"],
+    ["ja_i2c_sda / ja_i2c_scl", "D18 / E18", "JA2 / JA3", "I²C (open drain, PULLUP)"],
+    ["ja_lat_strobe", "G17", "JA4", "latency strobe → ESP32 D2"],
+    ["jb_dac_pwm / jb_dac_led", "D14 / F16", "JB1 / JB2", "PWM DAC → RC filter / LED"],
+    ["jc_da2_sync_n, dina, dinb, sclk", "K1, F6, J2, G6", "JC1–JC4", "Pmod DA2 SPI"],
+    ["CLK100MHZ", "E3", "–", "create_clock 10 ns; generated sys_clk ÷4 = 25 MHz"],
+], widths=[4.6, 3.0, 3.2, 5.8], caption="XDC excerpt", size=8)
 P("**Clock-domain crossings and asynchronous inputs.** Switches, buttons (via debounce: 2-flop synchroniser + 20 ms "
   "stability counter) and the I²C SDA input are synchronised with two flip-flops. The XADC DRP runs on the system clock "
   "(DCLK), so its outputs need no CDC. The ESP32 side is asynchronous by nature (UART).")
@@ -322,7 +340,11 @@ H("5.2  Threshold and hysteresis FSMs", 2)
 P("One parameterised two-state FSM (hysteresis_fsm) is used twice. **SUN/ECLIPSE** on the filtered light: ECLIPSE → SUN "
   "above 500, SUN → ECLIPSE below 250, minimum dwell 100 ms. ECLIPSE is the low-power mode: both wheels are disabled. "
   "**Tilt alarm** on max(|roll|, |pitch|): OK → ALARM above 20°, back below 15°. Both states go to status word 2, LEDs "
-  "(LED6/7, RGB LED17), MQTT and the dashboard.")
+  "(LED6/7, RGB LED17), MQTT and the dashboard. The comparisons are strict (value > T_HI, value < T_LO), so on an "
+  "integer ramp the switch happens at 501 going up and 249 going down, which is what tb_fsm checks. On the board, "
+  "covering the LDR by hand gave 5 clean transitions and none closer than 0.5 s, while the raw sample crossed 500 "
+  "7 times (docs/evidence/ldr_cover.png, raw log live_test.csv).")
+F(ev("ldr_cover.png"), "Board test: LDR covered by hand. Raw and filtered light with both thresholds, and the SUN/ECLIPSE state.", width=14)
 F(os.path.join(EV, "sim", "fsm_hysteresis.png"), "tb_fsm: on the same noisy input a single comparator toggles 130 times, the hysteresis FSM once.")
 H("5.3  Complementary filter and PD controller", 2)
 P("angle = pred + (acc_angle − pred)/64 with pred = angle + rate·dt (time constant ≈ 0.32 s at 200 Hz). Accelerometer "
@@ -353,7 +375,14 @@ P("**MQTT.** Topic ccen408/cubesat/telemetry on a local Mosquitto broker, JSON e
   "roll/pitch/yaw, light, dac_value, dac_source, dac_meas, sun, tilt_alarm, fault flags, cmd_a/b, status words, "
   "frames_ok, crc_errors, header_errors (resyncs), lost_frames, xadc_rate_hz, dac_rate_hz and latency_us; retained "
   "online/offline status with a last-will message. The UART parser runs in its own FreeRTOS task (priority 3) so MQTT "
-  "reconnects (back-off 1 → 16 s) can never stall parsing or the motor watchdog.")
+  "reconnects (back-off 1 → 16 s) can never stall parsing or the motor watchdog. Wi-Fi modem sleep and TCP "
+  "Nagle buffering are switched off: with them on, messages arrived in bunches (max gap 1.54 s at the broker); "
+  "without them the max gap is 0.85 s. One message as received by the broker (docs/evidence/mqtt_sample.json):")
+_js = rd("mqtt_sample.json")
+if _js:
+    p = P(_js, size=7)
+    for r in p.runs:
+        r.font.name = "Courier New"
 
 # ------------------------------------------------------------------ 7 advanced
 H("7  Advanced features")
@@ -396,10 +425,20 @@ T(["Scenario (frames sent)", "damaged", "accepted", "CRC err.", "header err.", "
   [[f'{r["scenario"]} ({r["frames_sent"]})', r["damaged"], r["accepted"], r["crc_errors"], r["header_errors"],
     r["false_accepts"], r["intact_frames_missed"], r["result"]] for r in faults],
   widths=[6.0, 1.5, 1.5, 1.4, 1.5, 1.6, 1.6, 1.5], caption="Host fault injection through the real parser code (docs/evidence/fault_inject.csv)", size=7.5)
+P("**PASS rule** (tools/fault_inject.py): (a) every frame that was sent intact is received, except at most one per "
+  "false accept (a wrongly accepted frame can swallow the next header), and (b) the number of accepted frames that "
+  "match no sent frame (false accepts) stays within 2/256 of the damaged frames + 1, the expected residual of an 8-bit CRC. "
+  "'All 10 PASS' therefore does not mean zero undetected errors; the false-accept column shows them.")
 P("Every intact frame is received, including the one right after a truncated or shortened frame (the first parser "
   "version lost it; the re-scan fixed this). An 8-bit CRC lets about 1 in 256 random corruptions through: we observed "
   "1 in 199 dropped-byte frames and 7 in 4150 frames at a bit-error rate of 10⁻³, consistent with that bound. On the real "
-  f"link (§9) no error occurred in {E['loss_esp_exp']} frames. " + (btn or "On-board BTND/BTNL test: " + pending("button presses with the team") + "."))
+  f"link (§9) no error occurred in {E['loss_esp_exp']} frames. " + (("On the board, " + btn[0].lower() + btn[1:] + ". "
+  "Reconciliation: every one of the 19 corrupted frames was rejected (the 4 CRC injections give exactly 4 CRC errors). "
+  "A broken sync byte gives one header error, and while hunting through the rest of that frame the parser can meet "
+  "another 0xAA that is not followed by 0x55, which counts again: 23 header errors for 15 injections. 19 of the 20 lost "
+  "frames are the injected ones; one more frame was lost that the host injector never reproduced (it loses no intact "
+  "frame in the same scenario), so its cause is not isolated. The stream kept running throughout.") if btn else
+  "On-board BTND/BTNL test: " + pending("button presses with the team") + "."))
 
 # ------------------------------------------------------------------ 8 verification
 H("8  Verification")
@@ -462,13 +501,15 @@ T(["Metric", "Target", "Method", "Result", "Status"], [
     ["DAC update rate", "≥ 100 Hz", "FPGA counter (word 27) + ILA DAC-update pulses + PWM period", "1000 updates/s; PWM 163.84 µs (6.10 kHz)", "MET"],
     ["UART reliability", "< 0.1 % loss / 1000 frames", "frame_count log on two receivers, 210 s",
      f"ESP32 {E['loss_esp_lost']}/{E['loss_esp_exp']} lost, laptop {E['loss_pc_lost']}/{E['loss_pc_rx']} lost (0.000 %)", "MET"],
-    ["End-to-end latency", "< 10 ms", "JA4 strobe (FPGA latches frame data) → ESP32 interrupt → frame CRC-checked", lr, ls_],
+    ["End-to-end latency", "< 10 ms", "JA4 strobe at the IMU sample that starts the frame → ESP32 interrupt → frame CRC-checked (XADC path: + ≤ 1 ms sample age)", lr, ls_],
     ["MQTT period", "≤ 1 s", "broker-side receipt times (tools/mqtt_logger.py)", mr, ms_],
     ["CRC-8", "corrupted frame rejected", "BTND/BTNL in RTL (tb_top), host injector (10 scenarios), board buttons",
      "tb_top: exactly 1 frame rejected; injector: all PASS" + ("; board: " + btn if btn else "; board: PENDING button test"), "MET"],
     ["Hysteresis", "no chatter", "tb_fsm noise test + live LDR cover log", "1 switch vs 130 comparator toggles" + ("; " + ldr if ldr else "; live log PENDING"), "MET"],
     ["DAC waveform", "scope evidence", "XADC loop-back + ESP32 ADC + ILA + oscilloscope",
-     (loop.splitlines()[2].strip() if loop else "loop-back PENDING wiring") + "; scope: " + SCOPE, "PARTIAL" if not loop else "MET (scope pending)"],
+     ("XADC loop-back gain 0.658, linear (r = 0.998); ESP32 ADC agrees within 3.6 %, period 1.022 s" if loop else "loop-back PENDING wiring")
+     + ("; scope capture in Fig. 17" if os.path.exists(ev("scope/scope_dac_triangle.png")) else "; scope: " + SCOPE),
+     "MET" if os.path.exists(ev("scope/scope_dac_triangle.png")) else "PARTIAL (scope pending)"],
 ], widths=[2.4, 2.0, 4.3, 5.6, 2.3], caption="Hardware acceptance targets (brief §7) with measured values", size=8)
 F(ev("loopback_triangle.png"), "DAC loop-back: commanded vs. XADC-measured RC-node voltage (1 Hz triangle) and lag-compensated linearity.")
 F(ev("esp32_scope_triangle.png"), "Second, independent measurement of the DAC output with the ESP32 ADC at 1 kHz.", width=14)
@@ -491,8 +532,15 @@ B("**USB-powered geared motors.** Geared TT motors and a 5 V USB supply give lit
   "by hand and the demo shows correct-direction response, not free-floating stabilisation. PWM is capped at 70 %.")
 B("**Accelerometer offset.** Our MPU6500 reads |a| = 0.86 g at rest; the shake band was set from measured values, "
   "not from the datasheet ideal of 1 g.")
-B("**Latency definition.** Measured from the FPGA latching a frame's data to the ESP32 accepting it; the sensor data "
-  "in that frame is up to one sample period older (5 ms IMU, 1 ms XADC).")
+B("**Latency definition.** The brief asks for FPGA sample → ESP32 output. Frames are started by every 4th IMU sample "
+  "(right after the filter update, a few µs), and the JA4 strobe fires at that moment; the ESP32 timestamps the strobe "
+  "in an interrupt and the end point is the frame passing its CRC (also visible on the D3 debug pin). So the measured "
+  "value is IMU sample → ESP32 has the data. The XADC value in the same frame is at most 1 ms older (1 kHz sampling), "
+  "so the XADC-path worst case is the measured maximum + 1 ms. A 25 ms fallback timer keeps frames flowing if the IMU "
+  "fails (tb_top step 6).")
+B("**Wi-Fi side effects on timing.** With a wrong/missing Wi-Fi password the ESP32 rescans every 2.8 s, which stalled "
+  "frame parsing to 11.8 ms max (docs/evidence/latency_wifiretry_*); with the network joined, modem sleep off and the "
+  "UART task woken by the driver, the maximum is below 7.5 ms.")
 
 # ------------------------------------------------------------------ 11 reproducibility
 H("11  Reproducibility")
@@ -531,7 +579,7 @@ ai = open(os.path.join(ROOT, "docs", "ai_use_log.md")).read()
 rows = []
 for line in ai.splitlines():
     if line.startswith("| ") and not line.startswith("| #") and not line.startswith("|---"):
-        c = [x.strip() for x in line.strip("|").split("|")]
+        c = [x.strip().replace("\\|", "|") for x in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
         if len(c) >= 6:
             rows.append([c[0], c[2], c[4], c[5]])
 T(["#", "Prompt (summary)", "Verification", "Corrections by the team / found in review"], rows,

@@ -231,17 +231,27 @@ module cubesat_core #(
 
   // ---------------------------------------------------------------- telemetry
   localparam int N_WORDS   = 31;
-  localparam int TELEM_DIV = CLK_HZ / TELEM_HZ;
+  localparam int TELEM_DIV         = CLK_HZ / TELEM_HZ;
+  localparam int TELEM_FALLBACK    = TELEM_DIV * 5 / 4;       // 25 ms at 50 Hz: only used when the IMU is silent
+  localparam int SAMPLES_PER_FRAME = SAMPLE_HZ / TELEM_HZ;    // 4 IMU samples per frame at 200 Hz / 50 Hz
 
-  logic [$clog2(TELEM_DIV)-1:0] telem_cnt;
+  logic [$clog2(TELEM_FALLBACK)-1:0] telem_cnt;
+  logic [$clog2(SAMPLES_PER_FRAME+1)-1:0] att_cnt;
   logic                         telem_tick;
   logic [15:0]                  frame_count;
   always_ff @(posedge clk) begin
     if (reset) begin
-      telem_cnt <= '0; telem_tick <= 1'b0; frame_count <= '0;
+      telem_cnt <= '0; telem_tick <= 1'b0; frame_count <= '0; att_cnt <= '0;
     end else begin
-      telem_tick <= (telem_cnt == TELEM_DIV - 1);
-      telem_cnt  <= (telem_cnt == TELEM_DIV - 1) ? '0 : telem_cnt + 1'b1;
+      // A frame starts right after every SAMPLES_PER_FRAME-th filter update, so the IMU
+      // data in it is fresh (microseconds old) and the latency strobe marks the sample.
+      // If the IMU stops (fault), a timer keeps frames coming every 25 ms.
+      telem_tick <= 1'b0;
+      if (att_valid) att_cnt <= (att_cnt == SAMPLES_PER_FRAME - 1) ? '0 : att_cnt + 1'b1;
+      if ((att_valid && att_cnt == SAMPLES_PER_FRAME - 1) || telem_cnt == TELEM_FALLBACK - 1) begin
+        telem_tick <= 1'b1;
+        telem_cnt  <= '0;
+      end else telem_cnt <= telem_cnt + 1'b1;
       if (telem_tick) frame_count <= frame_count + 1'b1;
     end
   end

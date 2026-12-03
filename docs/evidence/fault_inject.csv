@@ -7,5 +7,5 @@ wrong LEN every 10 frames,2000,200,1800,0,258,12942,200,0,2.6,0,PASS
 frame truncated every 10 frames,2000,200,1800,200,20,6382,200,0,2.6,0,PASS
 one byte dropped every 10 frames,2000,200,1800,199,42,12757,199,1,2.6,1,PASS
 random garbage between frames,2000,0,2000,0,361,40698,0,0,1.0,0,PASS
-random bit errors, BER 1e-4,10000,535,9465,509,120,34681,535,0,5.2,0,PASS
-random bit errors, BER 1e-3,10000,4150,5857,3923,1078,268418,4143,7,33.4,0,PASS
+"random bit errors, BER 1e-4",10000,535,9465,509,120,34681,535,0,5.2,0,PASS
+"random bit errors, BER 1e-3",10000,4150,5857,3923,1078,268418,4143,7,33.4,0,PASS

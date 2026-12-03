@@ -254,6 +254,11 @@ ok    policy: wheel B disabled                     got     0.000 expected     0.
 ok    policy: wheel B command 0                    got     0.000 expected     0.000
 ok    flag clears after the fault is removed       got     0.000 expected     0.000
 ok    wheel B enabled again                        got     1.000 expected     1.000
+--- 6. MPU stops answering: frames must keep coming (fallback timer), IMU fault, wheels off
+ok    frames still arrive (8 per 200 ms at the 25 ms fallback) got     1.000 expected     1.000
+ok    status: mpu_ok = 0                           got     0.000 expected     0.000
+ok    status2: IMU_FAULT                           got     1.000 expected     1.000
+ok    policy: wheel B disabled                     got     0.000 expected     0.000
 --------------------------------------------
-PASS: whole system (49 frames ok)
+PASS: whole system (57 frames ok)
 --------------------------------------------

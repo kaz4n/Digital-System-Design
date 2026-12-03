@@ -157,7 +157,7 @@ notes(s, "[Member 2] (~40 s): Top row is the analog path: the XADC runs in seque
 s = new("Title Only", "Mixed-signal: XADC in, DAC out")
 if os.path.exists(os.path.join(EV, "loopback_triangle.png")):
     pic(s, os.path.join(EV, "loopback_triangle.png"), 0.75, 1.85, w=7.6)
-    cap = loop.splitlines()[2].strip() if loop else ""
+    cap = "Loop-back on the board: measured gain 0.658 (built divider), linear r = 0.998; independent ESP32 ADC agrees within 3.6 %." if loop else ""
 else:
     pic(s, os.path.join(EV, "ila", "ila_da2_pwm.png"), 0.75, 1.85, w=7.6)
     cap = "Loop-back plot PENDING wiring; shown: on-chip logic analyzer capture."
@@ -167,7 +167,7 @@ text(s, 8.65, 1.95, 4.0, 4.6, [
     [("Pmod DA2 driver ", {"bold": True}), "verified: SYNC low 2.56 µs, SCLK 160 ns, 16 bits (sim + ILA)"],
     [("BTNR ", {"bold": True}), "selects roll / light / wheel / 1 Hz triangle"],
 ], size=15)
-text(s, 0.75, 6.55, 11.5, 0.4, cap + "   Oscilloscope capture: [SCOPE CAPTURE PENDING – see docs/scope_checklist.md]",
+text(s, 0.75, 6.55, 11.5, 0.4, cap + ("   Oscilloscope: see report" if os.path.exists(os.path.join(EV, "scope", "scope_dac_triangle.png")) else ""),
      size=11, color=GREY)
 notes(s, "[Member 2] (~40 s): We had no Pmod DA2, so the instructor approved a PWM DAC. The FPGA outputs a 12-bit PWM, "
          "an RC filter turns it into 0 to 0.825 V, and we feed that node back into a second XADC channel, so the FPGA "
@@ -177,7 +177,7 @@ notes(s, "[Member 2] (~40 s): We had no Pmod DA2, so the instructor approved a P
 # ------------------------------------------------------------------ 5 telemetry
 s = new("Title Only", "Telemetry: CRC-8, resync, MQTT")
 stat(s, 0.9, 1.95, 3.6, f"{LOSS_L} / {LOSS_N:,}" if LOSS_N else "PENDING", "frames lost (0.000 %), two receivers, 210 s", GREEN)
-stat(s, 0.9, 3.35, 3.6, "10 / 10", "fault-injection scenarios passed (corrupt, truncate, garbage, BER 10⁻³)", GREEN)
+stat(s, 0.9, 3.35, 3.6, "19 / 19", "injected bad frames rejected on the board (BTND/BTNL)", GREEN)
 stat(s, 0.9, 4.75, 3.6, f"{MQ_MEAN:.0f} ms" if MQ_MEAN else "2 Hz", "MQTT period" + (f" (max {MQ_MAX:.0f} ms)" if MQ_MAX else " (broker log PENDING)"), GREEN)
 pic(s, os.path.join(EV, "ila", "ila_uart.png"), 4.8, 2.0, w=7.8)
 text(s, 4.8, 4.0, 7.8, 2.6, [
@@ -246,13 +246,13 @@ notes(s, "[Member 2] (~40 s): We claim four advanced features. The dashboard sho
 # ------------------------------------------------------------------ 8 demo + team
 s = new("Title Only", "Live demo and team contributions")
 text(s, 0.9, 1.9, 6.2, 4.8, [
-    [("Demo (3 min)", {"bold": True, "color": BLUE, "size": 18})],
+    [("Live demo (after the talk, 3 min)", {"bold": True, "color": BLUE, "size": 18})],
     "1  MQTT messages + dashboard live, 50 frames/s",
     "2  BTNR → DAC follows roll; LED brightness",
     "3  Cover the LDR → ECLIPSE, wheels off",
     "4  BTND / BTNL → CRC and header error counters",
     "5  SW12 → ACC DISAGREE, wheels off",
-    "6  Wheels react to hand rotation; pull JA1 → stop",
+    *(["6  Wheels react to hand rotation; pull JA1 → stop"] if os.path.exists(os.path.join(EV, "motor_test_summary.txt")) else []),
 ], size=15)
 text(s, 7.4, 1.9, 5.2, 4.8, [
     [("Team", {"bold": True, "color": BLUE, "size": 18})],

@@ -12,6 +12,7 @@ for the laptop, feeds it byte streams with injected faults and checks:
 
 Usage:  python3 tools/fault_inject.py          (writes docs/evidence/fault_inject.csv)
 """
+import csv
 import os
 import random
 import struct
@@ -156,10 +157,10 @@ def main():
     cols = list(rows[0].keys())
     os.makedirs(os.path.join(ROOT, "docs", "evidence"), exist_ok=True)
     path = os.path.join(ROOT, "docs", "evidence", "fault_inject.csv")
-    with open(path, "w") as f:
-        f.write(",".join(cols) + "\n")
-        for r in rows:
-            f.write(",".join(str(r[c]) for c in cols) + "\n")
+    with open(path, "w", newline="") as f:          # csv module: scenario names contain commas
+        wr = csv.DictWriter(f, fieldnames=cols)
+        wr.writeheader()
+        wr.writerows(rows)
     w = max(len(r["scenario"]) for r in rows)
     print(f"{'scenario':<{w}}  sent damaged accepted   crc  hdr skipped  lost false missed result")
     for r in rows:

@@ -190,6 +190,18 @@ module tb_top;
     check("flag clears after the fault is removed", $itor(w[28][4]), 0, 0);
     check("wheel B enabled again", $itor(w[21][4]), 1, 0);
 
+    $display("--- 6. MPU stops answering: frames must keep coming (fallback timer), IMU fault, wheels off");
+    force mpu_low = 1'b0;                        // MPU never ACKs any more
+    begin
+      int f0 = frames_ok;
+      #200ms;
+      check("frames still arrive (8 per 200 ms at the 25 ms fallback)", (frames_ok - f0 >= 6) ? 1 : 0, 1, 0);
+    end
+    check("status: mpu_ok = 0", $itor(w[21][0]), 0, 0);
+    check("status2: IMU_FAULT", $itor(w[28][7]), 1, 0);
+    check("policy: wheel B disabled", $itor(w[21][4]), 0, 0);
+    release mpu_low;
+
     $display("--------------------------------------------");
     if (errors == 0) $display("PASS: whole system (%0d frames ok)", frames_ok);
     else             $display("FAIL: %0d error(s)", errors);
