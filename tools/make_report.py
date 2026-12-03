@@ -419,7 +419,7 @@ F(os.path.join(FIG, "motor_placement.png"), "Reaction-wheel placement: wheel A (
 P("The FPGA PD controller drives two wheels through the ESP32 and an L9110S H-bridge powered from a separate USB 5 V "
   "source (PWM capped at 70 %). Safety interlocks: wheels only run when enabled by switch, sensors OK, calibration done, "
   "SUN state and no IMU/disagreement fault; the ESP32 stops both wheels if no valid frame arrives for 200 ms. "
-  "tb_motor and tb_top verify the command law (cmd = 64·(target − roll) within ±6 counts) and the enable logic. "
+  "tb_motor and tb_top verify the command law (cmd = 64·(target − roll) within ±6 counts) and the enable logic. " +
   ("**Hardware bring-up (docs/evidence/motor_test*):** (1) ESP32 self-test (Serial 'M') spins each motor both ways at "
    "60 % duty, independent of the FPGA. (2) Closed loop with Kp = 128/°: a first run with plain duty = |cmd|/4 never "
    "exceeded 26 % and the geared motors did not start, so static-friction compensation was added (|cmd| ≥ 40 maps to "
