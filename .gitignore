@@ -21,3 +21,4 @@ __pycache__/
 tools/parser_host
 arduino/cubesat_telemetry/secrets.h
 vivado/build_ila/
+docs/final/*.pdf

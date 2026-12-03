@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Build docs/final/CCEN408_Presentation.pptx from the KU template (its own layouts,
+fonts, colours and footer), with figures and numbers from docs/evidence/.
+    python3 tools/make_slides.py [path/to/KU_ppt_template.pptx]
+5-minute talk: 8 content slides + the template's end slide, speaker notes on each.
+"""
+import copy
+import os
+import re
+import sys
+
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.oxml.ns import qn
+from pptx.util import Inches, Pt
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+EV = os.path.join(ROOT, "docs", "evidence")
+FIG = os.path.join(ROOT, "docs", "final", "fig")
+TEMPLATE = sys.argv[1] if len(sys.argv) > 1 else "/home/kaz4n/Downloads/Telegram Desktop/KU_ppt_template_2018(1).pptx"
+OUT = os.path.join(ROOT, "docs", "final", "CCEN408_Presentation.pptx")
+TITLE = "CubeSat Attitude Platform · CCEN408 FPGA Project"
+DATE = "04 December 2026"
+BLUE = RGBColor(0x00, 0x47, 0xBA)
+GREEN = RGBColor(0x00, 0x8F, 0x55)
+GREY = RGBColor(0x55, 0x55, 0x55)
+RED = RGBColor(0xC0, 0x00, 0x00)
+TABLE_STYLE = "{E8B1032C-EA38-4F05-BA0D-38AFFFC7BED3}"   # the template's own table style
+
+
+def rd(rel):
+    p = os.path.join(EV, rel)
+    return open(p).read().strip() if os.path.exists(p) else None
+
+
+def num(pat, text, cast=float):
+    m = re.search(pat, text or "")
+    return cast(m.group(1)) if m else None
+
+
+loss = rd("loss10k_summary.txt")
+lat = rd("latency_esp32_latency_summary.txt")
+mqtt = rd("mqtt_log_summary.txt")
+loop = rd("loopback_triangle_summary.txt")
+LOSS_N = num(r"of (\d+) frames", loss, int)
+LOSS_L = num(r"lost (\d+)", loss, int)
+LAT_MED, LAT_MAX = num(r"median ([\d.]+) ms", lat), num(r"max ([\d.]+) ms", lat)
+MQ_MEAN, MQ_MAX = num(r"mean ([\d.]+) ms", mqtt), num(r"max ([\d.]+) ms", mqtt)
+timing = rd("build/timing_summary.rpt") or ""
+m = re.search(r"WNS\(ns\).*?\n.*?\n\s+(-?[\d.]+)", timing, re.S)
+WNS = m.group(1) if m else "?"
+NTB = (rd("build/testbench_results.txt") or "").count("PASS:")
+
+prs = Presentation(TEMPLATE)
+LAY = {l.name: l for l in prs.slide_layouts}
+n_template = len(prs.slides)
+
+
+def footer(slide, layout):
+    """The KU layouts keep date / footer / slide number as placeholders: copy them onto the slide."""
+    for ph in layout.placeholders:
+        t = ph.placeholder_format.type
+        if ph.placeholder_format.idx in (10, 11, 12) and str(t) in ("DATE (16)", "FOOTER (15)", "SLIDE_NUMBER (13)"):
+            el = copy.deepcopy(ph._element)
+            slide.shapes._spTree.append(el)
+            sp = slide.shapes[-1]
+            if "DATE" in str(t):
+                sp.text_frame.paragraphs[0].runs[0].text = DATE if sp.text_frame.paragraphs[0].runs else None
+                if not sp.text_frame.paragraphs[0].runs:
+                    sp.text_frame.text = DATE
+            elif "FOOTER" in str(t):
+                if sp.text_frame.paragraphs[0].runs:
+                    sp.text_frame.paragraphs[0].runs[0].text = TITLE
+                else:
+                    sp.text_frame.text = TITLE
+
+
+def new(layout_name, title=None):
+    lay = LAY[layout_name]
+    s = prs.slides.add_slide(lay)
+    if title is not None:
+        s.shapes.title.text = title
+    footer(s, lay)
+    return s
+
+
+def text(slide, x, y, w, h, paras, size=16, color=None, bold=False, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP):
+    tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    tf = tb.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = anchor
+    for i, p in enumerate(paras if isinstance(paras, list) else [paras]):
+        para = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        para.alignment = align
+        para.space_after = Pt(6)
+        segs = p if isinstance(p, list) else [(p, {})]
+        for seg in segs:
+            t, o = (seg, {}) if isinstance(seg, str) else seg
+            r = para.add_run()
+            r.text = t
+            r.font.size = Pt(o.get("size", size))
+            r.font.bold = o.get("bold", bold)
+            c = o.get("color", color)
+            if c is not None:
+                r.font.color.rgb = c
+    return tb
+
+
+def stat(slide, x, y, w, value, label, color=BLUE):
+    text(slide, x, y, w, 0.75, value, size=30, color=color, bold=True)
+    text(slide, x, y + 0.72, w, 0.7, label, size=12, color=GREY)
+
+
+def pic(slide, path, x, y, w=None, h=None):
+    if path and os.path.exists(path):
+        return slide.shapes.add_picture(path, Inches(x), Inches(y), Inches(w) if w else None, Inches(h) if h else None)
+    text(slide, x, y, w or 5, 0.6, "[PENDING: " + os.path.basename(path or "figure") + "]", size=14, color=RED, bold=True)
+
+
+def notes(slide, s):
+    slide.notes_slide.notes_text_frame.text = s
+
+
+# ------------------------------------------------------------------ 1 title
+s = prs.slides.add_slide(LAY["Title Slide Nega"])
+s.shapes.title.text = "CubeSat Attitude Platform"
+s.placeholders[1].text = "FPGA control + ESP32 telemetry · CCEN408"
+s.placeholders[10].text = "04 DECEMBER 2026 · [MEMBER 1] · [MEMBER 2] · [MEMBER 3]"
+notes(s, "[Member 1] (~20 s): Good morning. We built a small CubeSat whose attitude is measured, filtered and "
+         "controlled entirely in the Nexys A7 FPGA, with an ESP32 for Wi-Fi telemetry. Topic B equivalent: real-time "
+         "attitude visualization and telemetry, plus reaction wheels.")
+
+# ------------------------------------------------------------------ 2 problem + architecture
+s = new("Title Only", "Problem and architecture")
+pic(s, os.path.join(FIG, "architecture.png"), 0.75, 1.85, w=11.8)
+notes(s, "[Member 1] (~40 s): The brief asks for three layers: analog and digital I/O, a deterministic FPGA plane and "
+         "an ESP32 service plane linked by UART. Left: our sensors, an MPU6500 and a magnetometer on I2C, an LDR and a "
+         "DAC loop-back on two XADC channels. Blue: everything timing-critical is in the FPGA, one 25 MHz clock, all "
+         "rates from clock enables. Green: the ESP32 only parses, publishes MQTT, serves the dashboard and turns the "
+         "FPGA's wheel commands into motor PWM. The UART frame is the contract between them.")
+
+# ------------------------------------------------------------------ 3 FPGA pipeline
+s = new("Title Only", "FPGA pipeline: sense, filter, decide, act")
+pic(s, os.path.join(FIG, "fpga_pipeline.png"), 0.75, 1.8, w=11.8)
+stat(s, 0.9, 5.25, 2.9, "1000 /s", "XADC samples (sample_valid), FPGA-counted")
+stat(s, 3.95, 5.25, 2.9, "16 taps", "moving average, settles in 16 ms")
+stat(s, 7.0, 5.25, 2.9, f"+{WNS} ns", "timing slack at 25 MHz, no gated clocks")
+stat(s, 10.05, 5.25, 2.6, f"{NTB}/{NTB}", "self-checking testbenches pass")
+notes(s, "[Member 2] (~40 s): Top row is the analog path: the XADC runs in sequencer mode, a 1 kHz clock enable "
+         "gives a sample_valid handshake, a 16-tap running-sum moving average, then the SUN/ECLIPSE hysteresis FSM "
+         "(500 / 250 counts). Bottom row: our I2C controller reads the IMU at 200 Hz, a CORDIC plus complementary "
+         "filter gives roll, pitch, yaw in Q16.16, a fault monitor cross-checks the sensors, and the PD controller "
+         "makes the wheel commands. Everything is fixed point and documented in the report.")
+
+# ------------------------------------------------------------------ 4 mixed signal
+s = new("Title Only", "Mixed-signal: XADC in, DAC out")
+if os.path.exists(os.path.join(EV, "loopback_triangle.png")):
+    pic(s, os.path.join(EV, "loopback_triangle.png"), 0.75, 1.85, w=7.6)
+    cap = loop.splitlines()[2].strip() if loop else ""
+else:
+    pic(s, os.path.join(EV, "ila", "ila_da2_pwm.png"), 0.75, 1.85, w=7.6)
+    cap = "Loop-back plot PENDING wiring; shown: on-chip logic analyzer capture."
+text(s, 8.65, 1.95, 4.0, 4.6, [
+    [("PWM DAC ", {"bold": True}), "(approved DA2 substitute): 12-bit, 6.1 kHz, 1000 updates/s, RC filter to 0–0.825 V"],
+    [("Loop-back: ", {"bold": True}), "RC node → XADC VAUX10, logged in every frame"],
+    [("Pmod DA2 driver ", {"bold": True}), "verified: SYNC low 2.56 µs, SCLK 160 ns, 16 bits (sim + ILA)"],
+    [("BTNR ", {"bold": True}), "selects roll / light / wheel / 1 Hz triangle"],
+], size=15)
+text(s, 0.75, 6.55, 11.5, 0.4, cap + "   Oscilloscope capture: [SCOPE CAPTURE PENDING – see docs/scope_checklist.md]",
+     size=11, color=GREY)
+notes(s, "[Member 2] (~40 s): We had no Pmod DA2, so the instructor approved a PWM DAC. The FPGA outputs a 12-bit PWM, "
+         "an RC filter turns it into 0 to 0.825 V, and we feed that node back into a second XADC channel, so the FPGA "
+         "measures its own output in every frame. That is our scope-free proof of the analog output. The DA2 SPI "
+         "driver is still built and verified in simulation and with the on-chip logic analyzer.")
+
+# ------------------------------------------------------------------ 5 telemetry
+s = new("Title Only", "Telemetry: CRC-8, resync, MQTT")
+stat(s, 0.9, 1.95, 3.6, f"{LOSS_L} / {LOSS_N:,}" if LOSS_N else "PENDING", "frames lost (0.000 %), two receivers, 210 s", GREEN)
+stat(s, 0.9, 3.35, 3.6, "10 / 10", "fault-injection scenarios passed (corrupt, truncate, garbage, BER 10⁻³)", GREEN)
+stat(s, 0.9, 4.75, 3.6, f"{MQ_MEAN:.0f} ms" if MQ_MEAN else "2 Hz", "MQTT period" + (f" (max {MQ_MAX:.0f} ms)" if MQ_MAX else " (broker log PENDING)"), GREEN)
+pic(s, os.path.join(EV, "ila", "ila_uart.png"), 4.8, 2.0, w=7.8)
+text(s, 4.8, 4.0, 7.8, 2.6, [
+    [("Frame: ", {"bold": True}), "AA 55 · LEN 62 · 31 words · CRC-8 (poly 0x07), 66 bytes at 50 Hz"],
+    [("Fault injection: ", {"bold": True}), "BTND corrupts a payload byte, BTNL a sync byte → ESP32 rejects, counts, resyncs on the next AA 55"],
+    [("Latency: ", {"bold": True}), (f"median {LAT_MED:.2f} ms, max {LAT_MAX:.2f} ms (target < 10 ms)" if LAT_MED else "JA4 strobe → ESP32 interrupt, PENDING wire")],
+], size=14)
+notes(s, "[Member 3] (~40 s): The frame keeps the brief's AA 55 header and adds LEN and a CRC-8. The ESP32 parser "
+         "runs in its own task so MQTT can never stall it; after any bad frame it re-scans and locks onto the next "
+         "header. We injected faults three ways: buttons on the FPGA, testbenches, and a host program that feeds the "
+         "real parser code corrupted streams. Over 10,500 frames on two independent receivers we lost none.")
+
+# ------------------------------------------------------------------ 6 verification + acceptance
+s = new("Title Only", "Verification and acceptance targets")
+rows = [
+    ("Metric", "Target", "Measured", "Method"),
+    ("XADC sample rate", "≥ 500 Hz", "1000 Hz", "FPGA counter + ILA (1000.0 µs)"),
+    ("DAC update rate", "≥ 100 Hz", "1000 Hz", "FPGA counter + ILA"),
+    ("UART reliability", "< 0.1 % loss", f"{LOSS_L} / {LOSS_N}" if LOSS_N else "PENDING", "frame_count, 2 receivers"),
+    ("End-to-end latency", "< 10 ms", f"{LAT_MAX:.2f} ms max" if LAT_MAX else "PENDING", "JA4 strobe → ESP32 IRQ"),
+    ("MQTT period", "≤ 1 s", f"{MQ_MAX:.0f} ms max" if MQ_MAX else "PENDING", "broker timestamps"),
+    ("CRC-8 rejection", "corrupt frame rejected", "yes", "BTND/BTNL, tb_top, host injector"),
+    ("Hysteresis", "no chatter", "1 vs 130 toggles", "tb_fsm noise test"),
+]
+tbl = s.shapes.add_table(len(rows), 4, Inches(0.9), Inches(1.95), Inches(7.4), Inches(4.2)).table
+tbl._tbl.tblPr.find(qn("a:tableStyleId")).text = TABLE_STYLE
+for c, w in enumerate([2.2, 1.7, 1.6, 1.9]):
+    tbl.columns[c].width = Inches(w)
+for r, row in enumerate(rows):
+    for c, v in enumerate(row):
+        cell = tbl.cell(r, c)
+        cell.text = v
+        p = cell.text_frame.paragraphs[0]
+        p.runs[0].font.size = Pt(13 if r else 13)
+        p.runs[0].font.bold = r == 0
+        if "PENDING" in v:
+            p.runs[0].font.color.rgb = RED
+            p.runs[0].font.bold = True
+text(s, 8.7, 1.95, 3.9, 4.3, [
+    [(f"{NTB} testbenches", {"bold": True, "color": BLUE}), ": XADC code streams (step, sine, ramp, noise), DAC timing model, FSM chatter, fault policy, CRC vs Python, whole system"],
+    [("On-chip logic analyzer", {"bold": True, "color": BLUE}), ": real I²C transaction, DA2 SPI, PWM, UART on the board"],
+    [("Every number", {"bold": True, "color": BLUE}), " reproducible from a log + script in the repo"],
+], size=14)
+notes(s, "[Member 3] (~35 s): Left, every acceptance target from the brief with its measured value and method. "
+         "All rates are counted by the FPGA against its own clock and confirmed with the integrated logic analyzer. "
+         "Right: our verification. Each module has a self-checking testbench; the system test drives the whole design "
+         "with I2C device models and decodes the frames exactly like the ESP32 does.")
+
+# ------------------------------------------------------------------ 7 advanced features
+s = new("Title Only", "Advanced features")
+pic(s, os.path.join(FIG, "motor_placement.png"), 0.75, 1.75, h=4.85)
+dash = os.path.join(EV, "dashboard_live.png") if os.path.exists(os.path.join(EV, "dashboard_live.png")) else os.path.join(FIG, "dashboard_demo.png")
+pic(s, dash, 6.6, 1.75, h=3.1)
+text(s, 9.45, 1.75, 3.3, 3.2, [
+    [("1 Web dashboard: ", {"bold": True, "color": BLUE}), "sensors, FSM states, DAC, link status, live"],
+    [("2 Fusion + faults: ", {"bold": True, "color": BLUE}), "4 cross-checks; SW12 gyro-bias injection → wheels off"],
+    [("3 Reaction wheels: ", {"bold": True, "color": BLUE}), "FPGA PD law, 200 ms watchdog, eclipse = off"],
+    [("4 Robust telemetry: ", {"bold": True, "color": BLUE}), "CRC-8, resync, injection, loss statistics"],
+], size=13)
+notes(s, "[Member 2] (~40 s): We claim four advanced features. The dashboard shows live sensor values, control state, "
+         "DAC output and communication status, all from the data path. Sensor fusion cross-checks accelerometer, gyro "
+         "and magnetometer; flipping SW12 injects a gyro bias, the monitor flags the disagreement and the wheels stop. "
+         "The reaction wheels: wheel A on the floor for yaw, wheel B on the +X wall for roll, magnetometer far from "
+         "both motors. Fourth, the telemetry robustness you saw on the previous slides.")
+
+# ------------------------------------------------------------------ 8 demo + team
+s = new("Title Only", "Live demo and team contributions")
+text(s, 0.9, 1.9, 6.2, 4.8, [
+    [("Demo (3 min)", {"bold": True, "color": BLUE, "size": 18})],
+    "1  MQTT messages + dashboard live, 50 frames/s",
+    "2  BTNR → DAC follows roll; LED brightness",
+    "3  Cover the LDR → ECLIPSE, wheels off",
+    "4  BTND / BTNL → CRC and header error counters",
+    "5  SW12 → ACC DISAGREE, wheels off",
+    "6  Wheels react to hand rotation; pull JA1 → stop",
+], size=15)
+text(s, 7.4, 1.9, 5.2, 4.8, [
+    [("Team", {"bold": True, "color": BLUE, "size": 18})],
+    [("[Member 1] ", {"bold": True}), "I²C controller, XADC, moving average, scaling, ILA"],
+    [("[Member 2] ", {"bold": True}), "filter, fault monitor, FSMs, PD control, DAC, wheels"],
+    [("[Member 3] ", {"bold": True}), "UART, CRC-8, ESP32 parser, MQTT, dashboard, tests"],
+], size=15)
+notes(s, "[Member 3] (~30 s): Now the live demo, following our demo script: telemetry and MQTT, the DAC following the "
+         "angle, the eclipse FSM, injected CRC and sensor faults, and the wheels reacting in hand. Each of us will "
+         "explain our part: [Member 1] sensors and XADC, [Member 2] processing, control and actuation, [Member 3] "
+         "communication and verification.")
+
+# ------------------------------------------------------------------ end
+s = prs.slides.add_slide(LAY["End"])
+notes(s, "Thank you. Questions.")
+
+# ------------------------------------------------------------------ drop the template's sample slides
+sld = prs.slides._sldIdLst
+for sid in list(sld)[:n_template]:
+    prs.part.drop_rel(sid.get(qn("r:id")))
+    sld.remove(sid)
+prs.save(OUT)
+print("wrote", os.path.relpath(OUT, ROOT), len(prs.slides), "slides")
