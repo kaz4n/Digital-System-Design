@@ -407,7 +407,13 @@ P("tb_fault checks the exact sample counts (flag after 40, clear after 40), the 
   "magnetometer faults, NACK and stale IMU, and that noise straddling 10° never raises a spurious flag while noise around "
   "15° raises it exactly once. tb_top runs the whole design: with SW12 on, the fused roll drifts > 10° from the "
   "accelerometer roll, ACC_DISAGREE is set, wheel B is disabled and its command drops to 0; with SW12 off it recovers. "
-  "On the board the flags read 0 at rest (status2 = 7). " + (motor or ""))
+  "On the board the flags read 0 at rest (status2 = 7). " +
+  ("**Board test (Fig. below, docs/evidence/fusion_test.csv):** with wheel B enabled, SW12 was switched on for 4 s. "
+   "The fused roll drifted 16° away from the accelerometer roll, ACC_DISAGREE was raised 0.5 s after the switch and "
+   "wheel B was disabled; 0.5 s after SW12 was switched off the flag cleared and the wheel was enabled again. "
+   "(0.5 s rather than 0.2 s: the error first has to grow past 10°, then stay there for 40 samples.)" if os.path.exists(ev("fusion_test.png")) else ""))
+if os.path.exists(ev("fusion_test.png")):
+    F(ev("fusion_test.png"), "Board test: SW12 gyro-bias injection, ACC_DISAGREE flag and wheel-B enable (fault policy) on the real hardware.", width=15)
 H("7.3  Reaction-wheel attitude control (custom feature)", 2)
 F(os.path.join(FIG, "motor_placement.png"), "Reaction-wheel placement: wheel A (yaw) on the floor, axle ∥ Z; wheel B (roll) on the +X wall, axle ∥ X; magnetometer far from both motors.", width=12)
 P("The FPGA PD controller drives two wheels through the ESP32 and an L9110S H-bridge powered from a separate USB 5 V "
