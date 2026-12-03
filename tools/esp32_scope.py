@@ -54,20 +54,27 @@ def main():
         f.write("micros,millivolts\n")
         for r in rows:
             f.write(f"{r[0]},{r[1]}\n")
-    # period from zero crossings of (mv - mean)
-    z = np.where(np.diff(np.sign(mv - mv.mean())) > 0)[0]
+    # period from rising mean-crossings of a 21-sample median-filtered copy (the ESP32 ADC shows
+    # isolated spikes, probably Wi-Fi/radio interference, which would add false crossings)
+    k = 10
+    med = np.array([np.median(mv[max(0, i - k):i + k + 1]) for i in range(len(mv))])
+    z = np.where(np.diff(np.sign(med - med.mean())) > 0)[0]
+    z = z[np.concatenate(([True], np.diff(t[z]) > 0.2))] if len(z) else z
     per = np.diff(t[z]) if len(z) > 2 else np.array([float("nan")])
     per = per[per > 0.2]
     txt = (f"ESP32 scope '{a.tag}': {len(rows)} samples in {t[-1]:.2f} s "
            f"(sample interval mean {dt.mean():.0f} us, max {dt.max():.0f} us)\n"
-           f"  min {mv.min():.0f} mV, max {mv.max():.0f} mV, peak-peak {mv.max() - mv.min():.0f} mV "
+           f"  median-filtered: min {med.min():.0f} mV, max {med.max():.0f} mV, peak-peak {med.max() - med.min():.0f} mV "
+           f"(raw extremes incl. spikes {mv.min():.0f}..{mv.max():.0f} mV) "
            f"(DAC full scale at the node = 825 mV)\n"
            f"  period {np.median(per) if len(per) else float('nan'):.3f} s (triangle: 1.024 s)")
     print(txt)
     with open(os.path.join(EVID, a.tag + "_summary.txt"), "w") as f:
         f.write(txt + "\n")
     fig, ax = plt.subplots(figsize=(10, 3.2))
-    ax.plot(t, mv, lw=0.8)
+    ax.plot(t, mv, lw=0.6, color="0.7", label="raw 1 kHz samples")
+    ax.plot(t, med, lw=1.2, label="21-sample median")
+    ax.legend(fontsize=8)
     ax.set_xlabel("time (s)"); ax.set_ylabel("A0 (mV)")
     ax.set_title("ESP32 ADC on the DAC RC node, 1 kHz sampling (independent of the FPGA)", fontsize=10)
     fig.tight_layout()

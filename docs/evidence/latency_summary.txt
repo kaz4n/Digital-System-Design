@@ -1,0 +1,3 @@
+loss test 'latency_ap', 40 s, 2026-12-03 17:09:13
+ESP32 (D0 UART, firmware parser): received 2003 of 2003 frames (12300..14302), lost 0 = 0.0000 % | during test: crc_errors +0, header_errors +0, parser lost_frames +0
+Laptop (Nexys USB-UART, Python decoder): received 2004 of 2004 frames (12300..14303), lost 0 = 0.0000 % | crc errors 0

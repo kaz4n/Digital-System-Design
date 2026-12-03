@@ -1,0 +1,3 @@
+latency from latency_esp32.csv: 2003 frames
+  min 7.23 ms, mean 7.31 ms, median 7.31 ms, 99th 7.35 ms, max 7.39 ms  (target < 10 ms: MET)
+  frame on the wire = 5.73 ms; ESP32 overhead median 1.58 ms

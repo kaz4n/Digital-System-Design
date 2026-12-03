@@ -151,6 +151,14 @@ bool motorsUpdate(const int16_t *w, bool fresh) {
 
 // ---------------------------------------------------------------- UART task
 FrameParser parser;
+TaskHandle_t uartTaskHandle = nullptr;
+void onUartData() { if (uartTaskHandle) xTaskNotifyGive(uartTaskHandle); }   // UART driver: data arrived
+
+struct LogRec { uint16_t count; uint32_t lat, ok, crc, hdr, lost; };
+const int LOG_N = 64;
+LogRec logBuf[LOG_N];
+volatile uint32_t logHead = 0;
+uint32_t logTail = 0;
 
 void uartTask(void *) {
   uint32_t lastGoodMs = 0, rateMs = millis(), nThisSecond = 0, rate = 0;
@@ -175,10 +183,12 @@ void uartTask(void *) {
       shared.lostFrames = parser.lost_frames; shared.restarts = parser.restarts;
       shared.motorsOn = motorsOn;
       portEXIT_CRITICAL(&lock);
-      if (frameLog)
-        Serial.printf("F,%u,%lu,%lu,%lu,%lu,%lu\n", (uint16_t)parser.words[W_COUNT], (unsigned long)lat,
-                      (unsigned long)parser.frames_ok, (unsigned long)parser.crc_errors,
-                      (unsigned long)parser.header_errors, (unsigned long)parser.lost_frames);
+      if (frameLog) {                       // printed by loop(), so USB never delays parsing
+        LogRec &r = logBuf[logHead % LOG_N];
+        r = {(uint16_t)parser.words[W_COUNT], lat, parser.frames_ok, parser.crc_errors,
+             parser.header_errors, parser.lost_frames};
+        logHead++;
+      }
     }
     // error counters also change without a good frame
     portENTER_CRITICAL(&lock);
@@ -198,7 +208,7 @@ void uartTask(void *) {
       shared.frameRate = rate; shared.latMinUs = latMinShown; shared.latMaxUs = latMaxShown;
       portEXIT_CRITICAL(&lock);
     }
-    vTaskDelay(1);                          // 1 ms: the 1024-byte RX buffer holds 16 frames
+    ulTaskNotifyTake(pdTRUE, 1);            // woken by onReceive (or after 1 ms for the watchdog)
     digitalWrite(PIN_DEBUG, LOW);
   }
 }
@@ -313,7 +323,9 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(PIN_STROBE), onStrobe, RISING);
   Serial1.setRxBufferSize(1024);
   Serial1.begin(FPGA_BAUD, SERIAL_8N1, D0, D1);   // RX = D0 (from FPGA), TX = D1 unused
-  xTaskCreatePinnedToCore(uartTask, "uart", 6144, nullptr, 3, nullptr, 1);   // start reading at once
+  Serial1.setRxTimeout(1);                        // hand bytes over after 1 idle symbol (default ~10): lower latency
+  xTaskCreatePinnedToCore(uartTask, "uart", 6144, nullptr, 3, &uartTaskHandle, 1);   // start reading at once
+  Serial1.onReceive(onUartData);
   analogSetPinAttenuation(PIN_SCOPE, ADC_0db);       // 0 .. ~0.95 V range: the RC node is 0 .. 0.825 V
   xTaskCreatePinnedToCore(scopeTask, "scope", 3072, nullptr, 2, nullptr, 0);
   delay(500);
@@ -331,6 +343,13 @@ void loop() {
   server.handleClient();
   mqttService();
 
+  while (logTail != logHead) {                     // per-frame log lines queued by uartTask
+    if (logHead - logTail > LOG_N) logTail = logHead - LOG_N;   // overrun: skip the oldest
+    LogRec r = logBuf[logTail % LOG_N];
+    logTail++;
+    Serial.printf("F,%u,%lu,%lu,%lu,%lu,%lu\n", r.count, (unsigned long)r.lat, (unsigned long)r.ok,
+                  (unsigned long)r.crc, (unsigned long)r.hdr, (unsigned long)r.lost);
+  }
   while (Serial.available()) {
     char c = Serial.read();
     if (c == 'L' || c == 'l') frameLog = !frameLog;

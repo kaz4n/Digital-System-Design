@@ -1,0 +1,3 @@
+ESP32 scope 'esp32_scope_triangle': 5009 samples in 5.01 s (sample interval mean 1000 us, max 1412 us)
+  median-filtered: min 15 mV, max 681 mV, peak-peak 666 mV (raw extremes incl. spikes 0..966 mV) (DAC full scale at the node = 825 mV)
+  period 1.022 s (triangle: 1.024 s)
