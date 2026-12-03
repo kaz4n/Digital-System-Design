@@ -118,6 +118,20 @@ def pic(slide, path, x, y, w=None, h=None):
     text(slide, x, y, w or 5, 0.6, "[PENDING: " + os.path.basename(path or "figure") + "]", size=14, color=RED, bold=True)
 
 
+def note_bar(slide, x, y, w, h, msg, size=12):
+    """Pale-yellow note bar (same look as the team's earlier decks)."""
+    from pptx.enum.shapes import MSO_SHAPE
+    shp = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h))
+    shp.fill.solid(); shp.fill.fore_color.rgb = RGBColor(0xFF, 0xF4, 0xD6)
+    shp.line.color.rgb = RGBColor(0xC9, 0xA2, 0x27); shp.line.width = Pt(1)
+    shp.shadow.inherit = False
+    tf = shp.text_frame; tf.word_wrap = True
+    tf.paragraphs[0].alignment = PP_ALIGN.CENTER
+    r = tf.paragraphs[0].add_run(); r.text = msg
+    r.font.size = Pt(size); r.font.color.rgb = RGBColor(0x1A, 0x1A, 0x1A)
+    return shp
+
+
 def notes(slide, s):
     slide.notes_slide.notes_text_frame.text = s
 
@@ -133,7 +147,7 @@ notes(s, "Tarek Alhafez (~20 s): Good morning. We built a small CubeSat whose at
 
 # ------------------------------------------------------------------ 2 problem + architecture
 s = new("Title Only", "Problem and architecture")
-pic(s, os.path.join(FIG, "architecture.png"), 0.75, 1.85, w=11.8)
+pic(s, os.path.join(FIG, "architecture.png"), 0.95, 1.7, w=11.4)
 notes(s, "Tarek Alhafez (~40 s): The brief asks for three layers: analog and digital I/O, a deterministic FPGA plane and "
          "an ESP32 service plane linked by UART. Left: our sensors, an MPU6500 and a magnetometer on I2C, an LDR and a "
          "DAC loop-back on two XADC channels. Blue: everything timing-critical is in the FPGA, one 25 MHz clock, all "
@@ -167,8 +181,7 @@ text(s, 8.65, 1.95, 4.0, 4.6, [
     [("Pmod DA2 driver ", {"bold": True}), "verified: SYNC low 2.56 µs, SCLK 160 ns, 16 bits (sim + ILA)"],
     [("BTNR ", {"bold": True}), "selects roll / light / wheel / 1 Hz triangle"],
 ], size=15)
-text(s, 0.75, 6.55, 11.5, 0.4, cap + ("   Oscilloscope: see report" if os.path.exists(os.path.join(EV, "scope", "scope_dac_triangle.png")) else ""),
-     size=11, color=GREY)
+note_bar(s, 0.75, 6.4, 11.9, 0.45, cap)
 notes(s, "Abdulaziz Alameri (~40 s): We had no Pmod DA2, so the instructor approved a PWM DAC. The FPGA outputs a 12-bit PWM, "
          "an RC filter turns it into 0 to 0.825 V, and we feed that node back into a second XADC channel, so the FPGA "
          "measures its own output in every frame. That is our scope-free proof of the analog output. The DA2 SPI "

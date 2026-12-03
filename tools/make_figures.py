@@ -194,5 +194,5 @@ def motor_placement():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    architecture(); pipeline(); motor_placement()
+    motor_placement()   # architecture and pipeline are drawn by tools/diagrams.py
     print("figures in", os.path.relpath(OUT, ROOT))
