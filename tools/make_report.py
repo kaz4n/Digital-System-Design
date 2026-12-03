@@ -305,7 +305,11 @@ T(["Condition (measured)", "light code", "Voltage", "R_LDR (computed)"], [
 ], widths=[5.0, 3.0, 3.0, 5.6], caption="Light sensor scaling (code → V → LDR resistance)")
 P("**DAC scaling.** PWM average = 3.3 V × code / 4096 on JB1. The RC filter divides by 10 kΩ / (30 kΩ + 10 kΩ) = 0.25, "
   "so the node voltage is 0.825 V × code / 4096 (≤ 0.825 V, inside the 1.0 V XADC range) and the loop-back reads "
-  "dac_meas = 0.825 × code. R_th = 7.5 kΩ, C = 10 µF: τ = 75 ms, f_c = 2.1 Hz, ripple at 6.1 kHz ≈ 0.45 mV (< 2 LSB).")
+  "dac_meas = 0.825 × code. R_th = 7.5 kΩ, C = 10 µF: τ = 75 ms, f_c = 2.1 Hz, ripple at 6.1 kHz ≈ 0.45 mV (< 2 LSB). "
+  "**Measured:** the built divider gives dac_meas = 0.658 × code (node full scale 0.66 V, ratio 0.199 instead of 0.25; "
+  "the fitted resistor values on the breadboard were not verified, so we calibrate with the measured gain). Two "
+  "independent ADCs agree on it: the XADC loop-back reads 0.657 V full scale and the ESP32 ADC 0.681 V (3.6 % apart). "
+  "Very little RC lag was observed, so the fitted capacitor is smaller than 10 µF.")
 
 # ------------------------------------------------------------------ 5 filter/fsm/control
 H("5  Filter, FSMs and PD control")
