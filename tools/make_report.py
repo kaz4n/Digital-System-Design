@@ -420,7 +420,17 @@ P("The FPGA PD controller drives two wheels through the ESP32 and an L9110S H-br
   "source (PWM capped at 70 %). Safety interlocks: wheels only run when enabled by switch, sensors OK, calibration done, "
   "SUN state and no IMU/disagreement fault; the ESP32 stops both wheels if no valid frame arrives for 200 ms. "
   "tb_motor and tb_top verify the command law (cmd = 64·(target − roll) within ±6 counts) and the enable logic. "
-  "Hand-held test: " + (motor if motor else pending("motor bring-up with the team, see docs/hardware.md")) + ".")
+  ("**Hardware bring-up (docs/evidence/motor_test*):** (1) ESP32 self-test (Serial 'M') spins each motor both ways at "
+   "60 % duty, independent of the FPGA. (2) Closed loop with Kp = 128/°: a first run with plain duty = |cmd|/4 never "
+   "exceeded 26 % and the geared motors did not start, so static-friction compensation was added (|cmd| ≥ 40 maps to "
+   "45…70 % duty). (3) Hand-held run: tilting the sensor ±21…41° about X drove wheel B at 45–70 % duty in both "
+   "directions, rotating about Z drove wheel A; in all enabled frames the command had the sign that pushes the cube "
+   "back (100 %), and the commands were exactly 0 whenever a wheel was disabled. (4) Watchdog: pulling the JA1 UART "
+   "wire stopped the frames and the ESP32 switched the wheel off, re-enabling it when frames returned. " +
+   (motor.replace("\n", " ") if motor else "") if motor else
+   "Hand-held test: " + pending("motor bring-up with the team, see docs/hardware.md") + "."))
+if os.path.exists(ev("motor_test.png")):
+    F(ev("motor_test.png"), "Board test: angle error and wheel commands while the sensor is turned by hand (Kp = 128/°).", width=15)
 H("7.4  Enhanced telemetry robustness", 2)
 P("CRC-8 replaces the old sum checksum; the receiver rejects corrupted frames and resynchronises (§6). Fault injection "
   "exists at three levels: (1) in RTL, **BTND** flips a payload bit of the next frame while keeping the CRC of the true "

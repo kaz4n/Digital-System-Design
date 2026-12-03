@@ -76,6 +76,9 @@ const int PIN_B_IA = D4, PIN_B_IB = D5;    // L9110 motor B inputs
 const uint32_t PWM_HZ   = 20000;   // 20 kHz: above hearing, no motor whine
 const int      PWM_BITS = 10;      // duty 0..1023 (cmd 0..4095 is divided by 4)
 const uint32_t MAX_DUTY = 716;     // 70 % of 1023: USB 5 V motor supply
+const uint32_t MIN_DUTY = 460;     // 45 %: below this a geared TT motor does not start (measured: 26 % did not)
+const int      CMD_DEADBAND = 40;  // |cmd| below this = wheel off (about 0.3 deg at Kp = 128/deg)
+const uint32_t TEST_DUTY = 614;    // 60 %: motor self-test (Serial 'M')
 const uint32_t MOTOR_TIMEOUT_MS = 200;
 
 // ---------------------------------------------------------------- frame words
@@ -119,11 +122,28 @@ void pwmSetup(int pin, int channel) { ledcSetup(channel, PWM_HZ, PWM_BITS); ledc
 void pwmWrite(int pin, int channel, uint32_t duty) { ledcWrite(channel, duty); }
 #endif
 
+// Static-friction compensation: |cmd| 40..4095 maps to MIN_DUTY..MAX_DUTY, so a small
+// error still gives a duty that actually turns the geared motor (slowly).
 uint32_t dutyOf(int16_t cmd) {
   int mag = cmd < 0 ? -cmd : cmd;
   if (mag > 4095) mag = 4095;
-  uint32_t d = (uint32_t)mag >> (12 - PWM_BITS);
-  return d > MAX_DUTY ? MAX_DUTY : d;
+  if (mag < CMD_DEADBAND) return 0;
+  return MIN_DUTY + (uint32_t)(mag - CMD_DEADBAND) * (MAX_DUTY - MIN_DUTY) / (4095 - CMD_DEADBAND);
+}
+
+// Motor self-test (Serial 'M'): A forward, A backward, B forward, B backward, 1.5 s each
+// at TEST_DUTY, independent of the FPGA. Checks driver wiring and motor power.
+volatile uint32_t motorTestStart = 0;   // millis() when started, 0 = off
+bool motorTestStep() {                  // called by uartTask; true while the test owns the motors
+  if (!motorTestStart) return false;
+  uint32_t t = millis() - motorTestStart;
+  int step = t / 1500;
+  pwmWrite(PIN_A_IA, 0, step == 0 ? TEST_DUTY : 0);
+  pwmWrite(PIN_A_IB, 1, step == 1 ? TEST_DUTY : 0);
+  pwmWrite(PIN_B_IA, 2, step == 2 ? TEST_DUTY : 0);
+  pwmWrite(PIN_B_IB, 3, step == 3 ? TEST_DUTY : 0);
+  if (step >= 4) { motorTestStart = 0; return false; }
+  return true;
 }
 
 // One wheel: cmd > 0 -> PWM on IA ("forward"); cmd < 0 -> PWM on IB; else coast.
@@ -174,7 +194,7 @@ void uartTask(void *) {
       if (lat) { if (lat < latMin) latMin = lat; if (lat > latMax) latMax = lat; }
       digitalWrite(PIN_DEBUG, HIGH);
       lastGoodMs = millis(); have = true; nThisSecond++;
-      motorsOn = motorsUpdate(parser.words, true);
+      if (!motorTestStep()) motorsOn = motorsUpdate(parser.words, true);
       portENTER_CRITICAL(&lock);
       memcpy(shared.words, parser.words, sizeof(shared.words));
       shared.haveFrame = true; shared.lastFrameMs = lastGoodMs; shared.latencyUs = lat;
@@ -356,6 +376,7 @@ void loop() {
     char c = Serial.read();
     if (c == 'L' || c == 'l') frameLog = !frameLog;
     if (c == 'A' || c == 'a') scopeOn = !scopeOn;
+    if (c == 'M' || c == 'm') { Serial.println("motor self-test: A fwd, A back, B fwd, B back, 1.5 s each at 60 %"); motorTestStart = millis() | 1; }
   }
 
   static uint32_t pubMs = 0, statMs = 0;

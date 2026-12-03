@@ -1,0 +1,4 @@
+motor test: 1750 frames over 34.9 s; Kp switch 8, Kd switch 0
+  wheel A (yaw): enabled in 105 frames, |error| up to 3.3 deg, |cmd| up to 427; command has the sign of the error in 100 % of frames
+  wheel B (roll): enabled in 1532 frames, |error| up to 42.8 deg, |cmd| up to 4095; command has the sign of the error in 100 % of frames
+  commands are 0 whenever the enable bit is 0: True

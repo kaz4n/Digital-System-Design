@@ -1,0 +1,71 @@
+  0.6 fps 50 ok 9657 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7275 us (7230..7341) | roll 1.2 pitch 2.1 yaw 40.9 light 1404 dac 1207(src 3) meas 814 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #403
+  0.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -8 -> D5(IB) duty    0
+  1.6 fps 50 ok 9707 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7305 us (7238..7344) | roll 1.3 pitch 2.1 yaw 40.9 light 1344 dac 1399(src 3) meas 889 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #405
+  1.6 motors: A off cmd     0 -> none   duty    0   B off cmd     0 -> none   duty    0
+  2.6 fps 50 ok 9757 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7245 us (7240..7373) | roll 1.2 pitch 2.1 yaw 41.0 light 1351 dac 1591(src 3) meas 1150 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #407
+  2.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -4 -> D5(IB) duty    0
+  3.6 fps 50 ok 9807 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7299 us (7231..7347) | roll 1.2 pitch 2.1 yaw 41.0 light 1395 dac 1783(src 3) meas 1147 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #409
+  3.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -6 -> D5(IB) duty    0
+  4.6 fps 50 ok 9857 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7273 us (7206..7382) | roll 1.2 pitch -21.9 yaw 41.6 light 1443 dac 1975(src 3) meas 1365 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #411
+  4.6 motors: A off cmd     0 -> none   duty    0   B on  cmd     4 -> D4(IA) duty    0
+  5.6 fps 50 ok 9907 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7257 us (7245..7334) | roll 1.0 pitch -38.4 yaw 45.6 light 1574 dac 2167(src 3) meas 1362 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #413
+  5.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    29 -> D4(IA) duty    0
+  6.6 fps 50 ok 9957 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7319 us (7206..7357) | roll 0.2 pitch -31.2 yaw 45.6 light 1496 dac 2359(src 3) meas 1636 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #415
+  6.6 motors: A off cmd     0 -> none   duty    0   B on  cmd   127 -> D4(IA) duty  465
+  7.6 fps 50 ok 10007 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7284 us (7238..7345) | roll -1.5 pitch 24.4 yaw 37.1 light 1265 dac 2551(src 3) meas 1627 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #417
+  7.6 motors: A off cmd     0 -> none   duty    0   B on  cmd   349 -> D4(IA) duty  479
+  8.6 fps 50 ok 10057 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7247 us (7246..7347) | roll -1.9 pitch 36.6 yaw 28.7 light 1324 dac 2743(src 3) meas 1861 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #419
+  8.6 motors: A off cmd     0 -> none   duty    0   B on  cmd   401 -> D4(IA) duty  482
+  9.6 fps 50 ok 10107 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7258 us (7247..7373) | roll -2.0 pitch 37.4 yaw 26.4 light 1329 dac 2935(src 3) meas 1904 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #421
+  9.6 motors: A off cmd     0 -> none   duty    0   B on  cmd   408 -> D4(IA) duty  483
+ 10.6 fps 50 ok 10157 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7323 us (7248..7343) | roll 1.0 pitch -29.5 yaw 37.7 light 1348 dac 3127(src 3) meas 2118 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #423
+ 10.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    20 -> D4(IA) duty    0
+ 11.6 fps 50 ok 10207 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7273 us (7211..7336) | roll 2.4 pitch -44.9 yaw 44.7 light 1455 dac 3319(src 3) meas 2196 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #425
+ 11.6 motors: A off cmd     0 -> none   duty    0   B on  cmd  -151 -> D5(IB) duty  467
+ 12.6 fps 50 ok 10257 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7304 us (7222..7354) | roll 1.3 pitch -0.8 yaw 46.1 light 1306 dac 3511(src 3) meas 2351 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #427
+ 12.6 motors: A off cmd     0 -> none   duty    0   B on  cmd   -13 -> D5(IB) duty    0
+ 13.6 fps 50 ok 10307 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7275 us (7234..7343) | roll 2.0 pitch 31.2 yaw 33.0 light 1245 dac 3703(src 3) meas 2388 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #429
+ 13.6 motors: A off cmd     0 -> none   duty    0   B on  cmd  -102 -> D5(IB) duty  463
+ 14.6 fps 50 ok 10357 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7328 us (7230..7428) | roll 1.5 pitch 36.9 yaw 28.3 light 1278 dac 3895(src 3) meas 2592 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #431
+ 14.6 motors: A off cmd     0 -> none   duty    0   B on  cmd   -34 -> D5(IB) duty    0
+ 15.6 fps 50 ok 10407 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7311 us (7246..7342) | roll 2.0 pitch 2.7 yaw 39.0 light 1231 dac 4087(src 3) meas 2697 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #433
+ 15.6 motors: A off cmd     0 -> none   duty    0   B on  cmd  -100 -> D5(IB) duty  463
+ 16.6 fps 50 ok 10457 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7321 us (7229..7342) | roll 41.1 pitch 3.0 yaw 46.1 light 1248 dac 3912(src 3) meas 2578 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #435
+ 16.6 motors: A off cmd     0 -> none   duty    0   B on  cmd -4095 -> D5(IB) duty  716
+ 17.6 fps 50 ok 10507 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7263 us (7247..7346) | roll 2.8 pitch -1.1 yaw 44.9 light 1242 dac 3720(src 3) meas 2439 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #437
+ 17.6 motors: A off cmd     0 -> none   duty    0   B on  cmd  -206 -> D5(IB) duty  470
+ 18.6 fps 50 ok 10557 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7272 us (7225..7337) | roll -21.3 pitch 2.5 yaw 37.4 light 1251 dac 3528(src 3) meas 2335 | xadc 1000/s dac 1000/s | SUN TILT | inj crc 0 sync 0 | mqtt up #439
+ 18.6 motors: A off cmd     0 -> none   duty    0   B on  cmd  2877 -> D4(IA) duty  639
+ 19.6 fps 50 ok 10607 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7250 us (7246..7391) | roll -0.2 pitch 3.9 yaw 42.8 light 1177 dac 3336(src 3) meas 2092 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #441
+ 19.6 motors: A off cmd     0 -> none   duty    0   B on  cmd   180 -> D4(IA) duty  468
+ 20.6 fps 50 ok 10657 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7308 us (7239..7335) | roll 1.2 pitch 1.8 yaw 39.4 light 1272 dac 3144(src 3) meas 2091 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #443
+ 20.6 motors: A off cmd     0 -> none   duty    0   B on  cmd     0 -> none   duty    0
+ 21.6 fps 50 ok 10707 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7274 us (7214..7339) | roll 1.2 pitch 2.2 yaw 41.8 light 1178 dac 2952(src 3) meas 1952 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #445
+ 21.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -7 -> D5(IB) duty    0
+ 22.6 fps 50 ok 10757 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7268 us (7213..7370) | roll 1.2 pitch 2.2 yaw 42.2 light 1291 dac 2760(src 3) meas 1875 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #447
+ 22.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -5 -> D5(IB) duty    0
+ 23.6 fps 50 ok 10807 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7336 us (7249..7341) | roll 1.2 pitch 2.1 yaw 42.3 light 2116 dac 2568(src 3) meas 1697 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #449
+ 23.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -6 -> D5(IB) duty    0
+ 24.6 fps 50 ok 10857 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7271 us (7245..7340) | roll 1.2 pitch 2.2 yaw 42.4 light 2448 dac 2376(src 3) meas 1638 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #451
+ 24.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -5 -> D5(IB) duty    0
+ 25.6 fps 50 ok 10907 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7273 us (7229..7424) | roll 1.2 pitch 2.2 yaw 42.2 light 2085 dac 2184(src 3) meas 1435 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #453
+ 25.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -5 -> D5(IB) duty    0
+ 26.6 fps 50 ok 10957 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7324 us (7220..7355) | roll 1.2 pitch 2.1 yaw 42.2 light 2373 dac 1992(src 3) meas 1248 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #455
+ 26.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -6 -> D5(IB) duty    0
+ 27.6 fps 50 ok 11007 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7341 us (7212..7341) | roll 1.2 pitch 2.2 yaw 42.7 light 2599 dac 1800(src 3) meas 1239 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #457
+ 27.6 motors: A off cmd     0 -> none   duty    0   B on  cmd     0 -> none   duty    0
+ 28.6 fps 50 ok 11057 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7278 us (7228..7341) | roll 1.2 pitch 2.2 yaw 41.2 light 1193 dac 1608(src 3) meas 1010 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #459
+ 28.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -2 -> D5(IB) duty    0
+ 29.6 fps 50 ok 11107 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7322 us (7242..7397) | roll 1.2 pitch 2.2 yaw 40.9 light 1193 dac 1416(src 3) meas 988 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #461
+ 29.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -4 -> D5(IB) duty    0
+ 30.6 fps 50 ok 11157 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7246 us (7206..7342) | roll 1.2 pitch 2.2 yaw 40.9 light 1198 dac 1224(src 3) meas 774 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #463
+ 30.6 motors: A off cmd     0 -> none   duty    0   B on  cmd    -8 -> D5(IB) duty    0
+ 31.6 fps 50 ok 11207 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7335 us (7214..7347) | roll 1.2 pitch 2.2 yaw 40.9 light 1145 dac 1032(src 3) meas 666 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #465
+ 31.6 motors: A off cmd     0 -> none   duty    0   B off cmd     0 -> none   duty    0
+ 32.6 fps 50 ok 11257 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7285 us (7245..7338) | roll 1.2 pitch 2.2 yaw 40.9 light 1141 dac 840(src 3) meas 509 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #467
+ 32.6 motors: A off cmd     0 -> none   duty    0   B off cmd     0 -> none   duty    0
+ 33.6 fps 50 ok 11307 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7277 us (7213..7343) | roll 1.2 pitch 2.2 yaw 40.9 light 1145 dac 648(src 3) meas 421 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #469
+ 33.6 motors: A on  cmd  -420 -> D8(IB) duty  483   B off cmd     0 -> none   duty    0
+ 34.6 fps 50 ok 11357 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7271 us (7239..7342) | roll 1.2 pitch 2.2 yaw 41.0 light 1155 dac 456(src 3) meas 276 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #471
+ 34.6 motors: A on  cmd  -421 -> D8(IB) duty  484   B off cmd     0 -> none   duty    0
+ 35.6 fps 50 ok 11407 crc_err 0 hdr_err 0 lost 472 skipped 20 | lat 7274 us (7227..7335) | roll 1.2 pitch 2.2 yaw 40.9 light 1142 dac 264(src 3) meas 168 | xadc 1000/s dac 1000/s | SUN | inj crc 0 sync 0 | mqtt up #473
