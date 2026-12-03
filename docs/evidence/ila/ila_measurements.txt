@@ -1,0 +1,3 @@
+DA2: SYNC low 2560 ns, 16 bits, SCLK 160 ns, word 0x0D60; PWM period 163.84 us; sample_valid intervals [1000.0, 1000.0] us; DAC updates in 2.62 ms: 3
+I2C: START D0 3B START D1 FD 70 01 90 37 00 09 CA FF 97 FF ED FF 84N STOP
+UART: strobe->start 0.04 us, bytes AA 55 3E 28 FD 54 01 78 37 CA

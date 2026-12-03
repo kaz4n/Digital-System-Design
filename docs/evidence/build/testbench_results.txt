@@ -1,0 +1,259 @@
+================================================ uart
+ok    byte 0: 0x55  (start bit 869 clocks)
+ok    byte 1: 0xa5  (start bit 869 clocks)
+ok    byte 2: 0x01  (start bit 869 clocks)
+ok    byte 3: 0xff  (start bit 869 clocks)
+ok    byte 4: 0x81  (start bit 869 clocks)
+ok    byte 5: 0x00
+ok    byte 6: 0xaa
+ok    byte 7: 0x3c
+ok    byte 8: 0xc3  (start bit 869 clocks)
+ok    byte 9: 0x7f  (start bit 869 clocks)
+ok    byte 10: 0x80
+ok    byte 11: 0x0f  (start bit 869 clocks)
+--------------------------------------------
+PASS: all 12 bytes received correctly
+--------------------------------------------
+================================================ sensor
+--- bus A: MPU6050 + QMC5883L
+ok    MPU PWR_MGMT_1 written to 0x00 (wake)
+ok    MPU CONFIG written to 0x03 (DLPF)
+ok    QMC reg 0x0B = 0x01
+ok    QMC reg 0x09 = 0x1D (continuous)
+ok    mpu_ok and mag_ok are 1
+ok    accel x/y/z decoded
+ok    temperature decoded
+ok    gyro x/y/z decoded
+ok    QMC mag x/y/z decoded (little-endian)
+--- bus B: MPU6050 only
+ok    mpu_ok = 1, mag_ok = 0 (no magnetometer)
+ok    MPU still read correctly
+--- bus C: HMC5883L only
+ok    mpu_ok = 0, mag_ok = 1 (no MPU)
+ok    HMC init registers written
+ok    HMC mag decoded (X,Z,Y big-endian)
+--- bus D: MPU6050 + QMC5883P
+ok    mpu_ok and mag_ok are 1 (QMC5883P at 0x2C)
+ok    QMC5883P init: 0x0B = 0x08, 0x0A = 0xCF
+ok    QMC5883P mag x/y/z decoded (from 0x01)
+--------------------------------------------
+PASS: sensor_reader
+--------------------------------------------
+================================================ cordic
+worst angle error 0.009491 deg, worst magnitude error 0.057374 %
+--------------------------------------------
+PASS: cordic_atan2
+--------------------------------------------
+================================================ attitude
+--- 1. calibration (cube still at roll 30, pitch -10)
+ok    bias removed: rate_x                     got     0.000  expected     0.000
+ok    bias removed: rate_z                     got     0.000  expected     0.000
+ok    start roll = accel roll                  got    29.997  expected    30.000
+ok    start pitch = accel pitch                got   -10.001  expected   -10.000
+--- 2. static for 5 s
+ok    acc_roll (CORDIC)                        got    29.997  expected    30.000
+ok    acc_pitch (CORDIC)                       got   -10.001  expected   -10.000
+ok    roll still 30                            got    29.997  expected    30.000
+ok    pitch still -10                          got   -10.001  expected   -10.000
+ok    yaw no drift (no mag)                    got     0.000  expected     0.000
+ok    roll_q7 telemetry (deg*128)              got    30.000  expected    30.000
+--- 3. yaw rotation 90 deg/s, no magnetometer
+ok    yaw after 1 s                            got    89.999  expected    90.000
+ok    yaw after 3 s (270 -> -90, wrapped)      got   -90.002  expected   -90.000
+ok    yaw_q7 telemetry                         got   -90.000  expected   -90.002
+--- 4. magnetometer at heading 45 deg
+ok    mag_yaw (CORDIC)                         got    45.001  expected    45.000
+ok    fused yaw pulled to 45                   got    44.999  expected    45.000
+--- 5. roll 30 -> -30 at 30 deg/s
+ok    roll follows rotation                    got   -29.999  expected   -30.000
+ok    pitch unchanged                          got   -10.001  expected   -10.000
+--------------------------------------------
+PASS: attitude_filter
+--------------------------------------------
+================================================ motor
+ok    P only: 10 deg error * 64                     got 640    expected 640   
+ok    wheel B: no error                             got 0      expected 0     
+ok    P - D: 640 - 20 deg/s * 8                     got 480    expected 480   
+ok    wheel B: -5 deg * 64                          got -320   expected -320  
+ok    wrap: target -170, yaw 170 -> err +20         got 1280   expected 1280  
+ok    saturation at +4095                           got 4095   expected 4095  
+ok    invert_a flips the sign                       got -640   expected -640  
+ok    disabled wheel B outputs 0                    got 0      expected 0     
+ok    negative error -> negative cmd                got -1024  expected -1024 
+--------------------------------------------
+PASS: attitude_controller
+--------------------------------------------
+================================================ xadc
+--- step 0 -> 3000
+ok    step response reaches 3000 after exactly 16 samples (window = 16)
+--- sine 2048 +- 1500, period 200 samples
+ok    400 sine samples checked bit-exact
+--- ramp 0 .. 4095, +8 per sample
+ok    ramp checked bit-exact (lag of a 16-tap average = 7.5 samples)
+--- noisy: 2000 + uniform noise +-400
+      noise variance in 53358.0, out 3445.7, reduction 15.5x (ideal 16x)
+ok    moving average reduces noise variance by > 8x
+--- sample rate
+      999 samples in 1 s of simulated time
+ok    sample rate = 999 Hz (>= 500 Hz required)
+--------------------------------------------
+PASS: light_sensor / XADC path (2552 samples checked)
+--------------------------------------------
+================================================ fsm
+--- 1. step
+ok    state after step to 900 (1 = SUN)                    1
+ok    state after step to 50 (0 = ECLIPSE)                 0
+ok    transitions for up + down step                       2
+--- 2. noise around the thresholds
+ok    transitions with noise 400..600 around T_HI          1
+      (a single comparator at 500 toggled 964 times on the same data)
+ok    transitions with noise 150..350 around T_LO          1
+--- 3. slow ramp 0 -> 1000 -> 0
+ok    ramp up: switches to SUN at value                    501
+ok    ramp down: switches to ECLIPSE at value              249
+ok    transitions for the whole ramp                       2
+--- 4. dwell time (DWELL = 5 samples)
+ok    dwell FSM: SUN after first sample above T_HI         1
+ok    dwell FSM: still SUN 1 sample later (dwell)          1
+ok    dwell FSM: still SUN after 4 samples                 1
+ok    dwell FSM: still SUN after 5 samples (dwell = 5)     1
+ok    dwell FSM: ECLIPSE on the 6th sample                 0
+--- 5. tilt alarm (Q9.7 degrees)
+ok    tilt 25 deg -> ALARM                                 1
+ok    tilt back to 16 deg -> still ALARM (hysteresis)      1
+ok    tilt 14 deg -> OK                                    0
+--- 6. noisy ramp through moving_average -> FSM
+ok    transitions (noise +-150 on a 0..1000..0 ramp)       2
+--------------------------------------------
+PASS: hysteresis FSMs + moving average chain
+--------------------------------------------
+================================================ dac
+--- Pmod DA2: step, ramp, clamping
+ok    22 frames decoded by the DAC model
+      SCLK period 160 ns (6.25 MHz, max 30 MHz), SYNC high gap >= 360 ns (min 33 ns)
+--- PWM DAC
+ok    pwm code    0 -> high    0 / 4096 clocks (0.000 V average)
+ok    pwm code    1 -> high    1 / 4096 clocks (0.001 V average)
+ok    pwm code 1024 -> high 1024 / 4096 clocks (0.825 V average)
+ok    pwm code 2048 -> high 2048 / 4096 clocks (1.650 V average)
+ok    pwm code 4095 -> high 4095 / 4096 clocks (3.299 V average)
+--- DAC source mapping
+ok    roll 0 deg -> mid scale            code 2048
+ok    roll +90 deg -> full scale         code 4095
+ok    roll -90 deg -> zero               code 0
+ok    roll +180 deg -> saturated 4095    code 4095
+ok    roll -180 deg -> saturated 0       code 0
+ok    roll +30 deg                       code 2730
+ok    light passes through               code 1234
+ok    wheel A +4095 -> 4095              code 4095
+ok    wheel A -4095 -> 0                 code 0
+ok    wheel A 0 -> 2048                  code 2048
+      triangle: min 0 max 4095, 4 turning points in 2100 ticks (period 1024 ticks = 1.024 s at 1 kHz)
+ok    triangle spans 0..4095 with steps <= 8
+--------------------------------------------
+PASS: DAC path (DA2 timing + clamping, PWM, source mapping)
+--------------------------------------------
+================================================ fault
+--- 1. healthy sensors (values measured on our board)
+ok    flags {imu, shake, mag, disagree}                          0
+--- 2. injected disagreement of 15 deg
+ok    30 samples (< N_SET = 40): no flag yet                     0
+ok    flag raised after exactly N_SET samples                    40
+--- 3. recovery with hysteresis
+ok    7 deg (between DIS_LO 5 and DIS_HI 10): stays flagged      1
+ok    3 deg: cleared after exactly N_CLR samples                 40
+--- 4. shaking (|a| = 2 g)
+ok    shake flag                                                 1
+ok    disagreement ignored while shaking                         0
+ok    shake clears at 0.86 g                                     0
+--- 5. magnetometer
+ok    mag NACK -> mag_fault                                      1
+ok    mag back -> mag_fault clears                               0
+ok    |m| = 9300 counts (magnet nearby) -> mag_fault             1
+ok    |m| back to 2340 -> clears                                 0
+--- 6. IMU
+ok    MPU NACK -> imu_fault                                      1
+ok    MPU back -> clears                                         0
+ok    40 ms without samples: not yet stale                       0
+ok    55 ms without samples (> 50 ms): imu_fault                 1
+ok    samples resume -> clears                                   0
+--- 7. noisy disagreement around the threshold
+      7..13 deg: flag raised 0 time(s), cleared 0 time(s) in 2000 noisy samples
+ok    7..13 deg noise: no spurious flag (needs 40 in a row > 10) 0
+      12..18 deg: flag raised 1 time(s), cleared 0 time(s)
+ok    12..18 deg noise: raised exactly once                      1
+ok    12..18 deg noise: never cleared (no chatter)               0
+--------------------------------------------
+PASS: fault_monitor (cross-checks + fault policy)
+--------------------------------------------
+================================================ framer
+ok    CRC-8 check value crc8("123456789") = F4
+ok    frame of 14 bytes, CRC-8 8a = Python reference
+ok    frame of 14 bytes, CRC-8 ea = Python reference
+ok    injected error: receiver CRC e2 != sent 8a -> frame rejected
+ok    frame of 14 bytes, CRC-8 8a = Python reference
+ok    frame of 14 bytes, CRC-8 ea = Python reference
+ok    inject_sync: second sync byte sent as 54
+--------------------------------------------
+PASS: telemetry_framer (CRC-8 + fault injection)
+--------------------------------------------
+================================================ display
+ok    roll -12.5                   "r   -12.5"
+ok    roll 0.5                     "r     0.5"
+ok    pitch 3.0                    "P     3.0"
+ok    yaw 180.0                    "Y   180.0"
+ok    light 3860                   "L   3860"
+ok    wheel A -320                 "A   -320"
+ok    wheel B 0                    "b      0"
+ok    target -0.1                  "t    -0.1"
+ok    compass 87.1                 "C    87.1"
+--------------------------------------------
+PASS: seven_seg_display
+--------------------------------------------
+================================================ top
+--- 1. telemetry, roll 20 deg, heading 30 deg
+ok    frame counter increments                     got     1.000 expected     1.000
+ok    CRC errors                                   got     0.000 expected     0.000
+ok    status: mpu_ok                               got     1.000 expected     1.000
+ok    status: mag_ok                               got     1.000 expected     1.000
+ok    status: calibration finished                 got     0.000 expected     0.000
+ok    status: wheel B enabled                      got     1.000 expected     1.000
+ok    raw az in frame                              got 15395.000 expected 15395.000
+ok    acc_roll                                     got    20.000 expected    20.000
+ok    roll (fused)                                 got    20.000 expected    20.000
+ok    pitch (fused)                                got     0.000 expected     0.000
+ok    mag_yaw                                      got    29.984 expected    30.000
+ok    yaw (fused)                                  got    29.984 expected    30.000
+ok    target_roll set at end of calibration        got    20.000 expected    20.000
+ok    light (sim ramp) is non-zero                 got     1.000 expected     1.000
+ok    wheel B command ~ 0 at target                got     0.000 expected     0.000
+ok    status2: SUN (light above threshold)         got     1.000 expected     1.000
+ok    status2: no tilt alarm at roll 20 deg (needs > 20) got     0.000 expected     0.000
+ok    status2: DAC source = 3 (triangle) after reset got     3.000 expected     3.000
+ok    dac_meas = loopback stub value               got  1234.000 expected  1234.000
+ok    light_raw (sim ramp) > 1000                  got     1.000 expected     1.000
+ok    dac code within 0..4095                      got     1.000 expected     1.000
+--- 2. cube pushed to roll 25 deg, wheel B must push back
+ok    roll follows to 25                           got    24.953 expected    25.000
+ok    wheel B cmd = 64 * (target - roll)           got  -317.000 expected  -317.000
+ok    wheel B cmd is about -320                    got  -317.000 expected  -320.000
+ok    wheel A off (SW0 = 0)                        got     0.000 expected     0.000
+ok    tilt alarm: roll 25 deg > 20 deg             got     1.000 expected     1.000
+--- 3. press BTNC: hold the new attitude
+ok    target_roll now 25                           got    24.961 expected    25.000
+ok    wheel B command ~ 0                          got    -1.000 expected     0.000
+--- 4. BTND: inject a CRC error into one frame
+ok    receiver rejected exactly one frame (CRC)    got     1.000 expected     1.000
+ok    injection counter (CRC) = 1                  got     1.000 expected     1.000
+--- 5. SW12: inject a gyro bias -> fused roll disagrees with the accelerometer
+ok    no fault flags before injection              got     0.000 expected     0.000
+ok    status2: injection active                    got     1.000 expected     1.000
+ok    status2: ACC_DISAGREE flagged                got     1.000 expected     1.000
+ok    fused roll pulled away from acc roll (> 10 deg) got     1.000 expected     1.000
+ok    policy: wheel B disabled                     got     0.000 expected     0.000
+ok    policy: wheel B command 0                    got     0.000 expected     0.000
+ok    flag clears after the fault is removed       got     0.000 expected     0.000
+ok    wheel B enabled again                        got     1.000 expected     1.000
+--------------------------------------------
+PASS: whole system (49 frames ok)
+--------------------------------------------

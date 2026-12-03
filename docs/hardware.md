@@ -95,7 +95,7 @@ JA4 (latency strobe) ───────────────────�
 | Quantity | Value |
 |---|---|
 | Divider | 10 k / (30 k + 10 k) = 0.25 → full scale 3.3 V × 0.25 = **0.825 V** (< 1.0 V XADC limit) |
-| Code at the XADC | dac_meas ≈ code × 0.825 V / 1.0 V = **0.806 × code** (4095 → ~3300) |
+| Code at the XADC | dac_meas = V_node / 1.0 V × 4096 = **0.825 × code** (4095 → 3378) |
 | Filter | R_th = 30 k ∥ 10 k = 7.5 kΩ, C = 10 µF → τ = 75 ms, f_c = 2.1 Hz |
 | Ripple at 6.1 kHz | ≈ 0.825 V × D(1−D) × T / τ ≈ 0.45 mV at 50 % (< 2 LSB) |
 | 1 Hz triangle | passes with ~75 ms lag and slightly rounded corners |

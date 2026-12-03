@@ -204,7 +204,7 @@ function demoFrame() {
     bytes_skipped: 0, inj_crc: 0, inj_sync: 0, latency_us: 6300, latency_min_us: 6200, latency_max_us: 6500,
     mqtt: 1, mqtt_seq: Math.round(t * 2), rssi: -55
   };
-  d.dac_meas = Math.round(d.dac_value * 0.806);
+  d.dac_meas = Math.round(d.dac_value * 0.825);
   return d;
 }
 

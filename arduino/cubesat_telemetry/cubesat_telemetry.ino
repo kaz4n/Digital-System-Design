@@ -4,7 +4,7 @@
 // Board  : Arduino Nano ESP32   (arduino-cli FQBN arduino:esp32:nano_nora, core 2.0.18)
 // Libs   : PubSubClient 2.8 (arduino-cli lib install PubSubClient); WiFi, WebServer from the core
 // Wiring : FPGA Pmod JA1 -> Nano D0 (RX0),  FPGA GND -> Nano GND
-//          FPGA Pmod JA4 -> Nano D2 (latency strobe, optional)
+//          FPGA Pmod JA4 -> Nano D2 (latency strobe, optional); Nano D3 = "frame parsed" debug output
 //          Motor driver L9110S (dual H-bridge module):
 //            D9 -> A-IA   D8 -> A-IB     (motor A = wheel A, yaw)
 //            D4 -> B-IA   D5 -> B-IB     (motor B = wheel B, roll)
@@ -36,7 +36,9 @@
 //
 // USB Serial commands: 'L' toggles a per-frame log line
 //   F,<frame_count>,<latency_us>,<frames_ok>,<crc_errors>,<header_errors>,<lost_frames>
-//   (used by tools/loss_test.py and tools/latency_log.py)
+//   (used by tools/loss_test.py)
+//   'A' toggles the "slow scope": A0 (the DAC RC node) sampled at 1 kHz, lines
+//   A,<micros>,<millivolts>   (used by tools/esp32_scope.py)
 // ============================================================================
 #include <WiFi.h>
 #include <WebServer.h>
@@ -66,6 +68,7 @@ const char *TOPIC_ST  = "ccen408/cubesat/status";
 const uint32_t FPGA_BAUD = 115200;
 const uint32_t MQTT_PERIOD_MS = 500;     // 2 Hz (brief: at least 1 Hz)
 const int PIN_STROBE = D2;
+const int PIN_DEBUG  = D3;               // high ~1 ms after each good frame (scope: JA4 -> D3 = latency)
 
 // motor driver pins and PWM
 const int PIN_A_IA = D9, PIN_A_IB = D8;    // L9110 motor A inputs
@@ -94,6 +97,8 @@ struct Snapshot {
 Snapshot shared = {};
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 volatile bool frameLog = false;
+volatile bool scopeOn = false;
+const int PIN_SCOPE = A0;
 
 Snapshot snapshot() {                     // consistent copy for loop()
   Snapshot s;
@@ -159,6 +164,7 @@ void uartTask(void *) {
       uint32_t lat = now - strobeUs;
       if (lat > 20000) lat = 0;              // no strobe wired / missed: 0 = unknown
       if (lat) { if (lat < latMin) latMin = lat; if (lat > latMax) latMax = lat; }
+      digitalWrite(PIN_DEBUG, HIGH);
       lastGoodMs = millis(); have = true; nThisSecond++;
       motorsOn = motorsUpdate(parser.words, true);
       portENTER_CRITICAL(&lock);
@@ -193,6 +199,18 @@ void uartTask(void *) {
       portEXIT_CRITICAL(&lock);
     }
     vTaskDelay(1);                          // 1 ms: the 1024-byte RX buffer holds 16 frames
+    digitalWrite(PIN_DEBUG, LOW);
+  }
+}
+
+// ---------------------------------------------------------------- slow scope (A0, 1 kHz)
+void scopeTask(void *) {
+  TickType_t next = xTaskGetTickCount();
+  for (;;) {
+    vTaskDelayUntil(&next, 1);                      // 1 ms tick -> 1 kHz
+    if (!scopeOn) continue;
+    uint32_t mv = analogReadMilliVolts(PIN_SCOPE);  // calibrated by the ESP32 core
+    Serial.printf("A,%lu,%lu\n", (unsigned long)micros(), (unsigned long)mv);
   }
 }
 
@@ -291,10 +309,13 @@ void setup() {
   Serial.begin(115200);
   motorsSetup();                                  // driver pins low = motors off
   pinMode(PIN_STROBE, INPUT_PULLDOWN);
+  pinMode(PIN_DEBUG, OUTPUT);
   attachInterrupt(digitalPinToInterrupt(PIN_STROBE), onStrobe, RISING);
   Serial1.setRxBufferSize(1024);
   Serial1.begin(FPGA_BAUD, SERIAL_8N1, D0, D1);   // RX = D0 (from FPGA), TX = D1 unused
   xTaskCreatePinnedToCore(uartTask, "uart", 6144, nullptr, 3, nullptr, 1);   // start reading at once
+  analogSetPinAttenuation(PIN_SCOPE, ADC_0db);       // 0 .. ~0.95 V range: the RC node is 0 .. 0.825 V
+  xTaskCreatePinnedToCore(scopeTask, "scope", 3072, nullptr, 2, nullptr, 0);
   delay(500);
   Serial.println("\nCubeSat telemetry bridge (CRC-8 frames, MQTT)");
   startWifi();
@@ -313,6 +334,7 @@ void loop() {
   while (Serial.available()) {
     char c = Serial.read();
     if (c == 'L' || c == 'l') frameLog = !frameLog;
+    if (c == 'A' || c == 'a') scopeOn = !scopeOn;
   }
 
   static uint32_t pubMs = 0, statMs = 0;
@@ -331,7 +353,7 @@ void loop() {
     }
   }
 
-  if (!frameLog && millis() - statMs >= 1000) {
+  if (!frameLog && !scopeOn && millis() - statMs >= 1000) {
     statMs = millis();
     Snapshot s = snapshot();
     if (!s.haveFrame) { Serial.println("no frames from FPGA yet (wiring? GND? FPGA programmed?)"); return; }
