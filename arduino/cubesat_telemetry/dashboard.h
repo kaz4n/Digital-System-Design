@@ -108,6 +108,33 @@ const char DASHBOARD_HTML[] PROGMEM = R"==DASH==(<!doctype html>
     <div class="legend"><span class="roll">■ roll</span><span class="pitch">■ pitch</span><span class="yaw">■ yaw</span></div>
   </section>
 
+  <section class="panel wide">
+    <h2>Sun sensor → where are we in the orbit?</h2>
+    <div style="display:grid;grid-template-columns:minmax(220px,320px) 1fr;gap:16px;align-items:center">
+      <canvas id="orbitCanvas" style="height:260px"></canvas>
+      <div>
+        <div class="big" style="justify-content:flex-start;gap:28px;text-align:left">
+          <div>state<b id="o-state">–</b></div>
+          <div>for<b id="o-time">–</b></div>
+          <div>orbit position<b id="o-phase">–</b></div>
+        </div>
+        <table style="margin-top:10px">
+          <tr><td>last sunlit time</td><td id="o-sun">–</td></tr>
+          <tr><td>last eclipse time</td><td id="o-ecl">–</td></tr>
+          <tr><td>measured orbit period (sunlit + eclipse)</td><td id="o-per">–</td></tr>
+          <tr><td>sunlit fraction of the orbit</td><td id="o-pct">–</td></tr>
+          <tr><td>orbits counted (sunrises)</td><td id="o-n">–</td></tr>
+        </table>
+        <p class="muted" style="font-size:12px;margin:8px 0 0">
+          The LDR is the CubeSat's sun sensor. The FPGA's hysteresis FSM turns the light level into SUN / ECLIPSE.
+          Once per orbit the satellite passes through the Earth's shadow, so <b>sunrise</b> (leaving the shadow) and
+          <b>sunset</b> mark fixed points of the orbit: time since sunrise ÷ orbit period = position relative to the Sun.
+          A real 400 km LEO orbit lasts ~92 min with ~36 min of eclipse; the demo compresses it: cover the LDR = Earth's shadow.
+          In eclipse the FPGA switches the reaction wheels off (low-power mode).</p>
+      </div>
+    </div>
+  </section>
+
   <section class="panel">
     <h2>Control state (FPGA FSMs + fault policy)</h2>
     <div class="flags" id="ctrlflags"></div>
@@ -202,9 +229,16 @@ function demoFrame() {
     sun: light > 500 ? 1 : 0, tilt_alarm: Math.abs(roll) > 20 ? 1 : 0, fault_acc: 0, fault_mag: 0, fault_shake: 0,
     fault_imu: 0, fault_inject: 0, fault_dac: 0, frames_ok: Math.round(t * 50), crc_errors: 0, header_errors: 0, lost_frames: 0,
     bytes_skipped: 0, inj_crc: 0, inj_sync: 0, latency_us: 6300, latency_min_us: 6200, latency_max_us: 6500,
-    mqtt: 1, mqtt_seq: Math.round(t * 2), rssi: -55
+    mqtt: 1, mqtt_seq: Math.round(t * 2), rssi: -55,
+    orbit_state_s: 0, orbit_sun_s: 0, orbit_eclipse_s: 0, orbit_period_s: 0, orbit_phase_deg: -1,
+    orbit_sunlit_pct: -1, orbits: 0
   };
-  d.dac_meas = Math.round(d.dac_value * 0.825);
+  d.dac_meas = Math.round(d.dac_value * 0.658);
+  // demo orbit: 30 s "period", 40 % eclipse
+  const ph = (t % 30) / 30;
+  d.sun = ph < 0.6 ? 1 : 0; d.light = d.sun ? 1800 : 80;
+  d.orbit_state_s = d.sun ? ph * 30 : (ph - 0.6) * 30; d.orbit_sun_s = 18; d.orbit_eclipse_s = 12;
+  d.orbit_period_s = 30; d.orbit_phase_deg = ph * 360; d.orbit_sunlit_pct = 60; d.orbits = Math.floor(t / 30);
   return d;
 }
 
@@ -244,6 +278,17 @@ function show(d) {
   $('light').textContent = d.light; $('lightraw').textContent = d.light_raw;
   $('lightbar').style.width = (100 * d.light / 4095) + '%';
   $('sun').textContent = d.sun ? '☀ SUN' : '● ECLIPSE (wheels off)';
+
+  // orbit (sun sensor)
+  $('o-state').textContent = d.sun ? '☀ SUN' : '● ECLIPSE';
+  $('o-time').textContent = d.orbit_state_s.toFixed(1) + ' s';
+  $('o-phase').textContent = d.orbit_phase_deg >= 0 ? d.orbit_phase_deg.toFixed(0) + '°' : 'needs 1 orbit';
+  $('o-sun').textContent = d.orbit_sun_s ? d.orbit_sun_s.toFixed(1) + ' s' : '–';
+  $('o-ecl').textContent = d.orbit_eclipse_s ? d.orbit_eclipse_s.toFixed(1) + ' s' : '–';
+  $('o-per').textContent = d.orbit_period_s ? d.orbit_period_s.toFixed(1) + ' s' : '–';
+  $('o-pct').textContent = d.orbit_sunlit_pct >= 0 ? d.orbit_sunlit_pct.toFixed(0) + ' %' : '–';
+  $('o-n').textContent = d.orbits;
+  drawOrbit(d);
 
   // control state
   $('ctrlflags').innerHTML =
@@ -296,6 +341,48 @@ function show(d) {
   for (const k of ['roll', 'pitch', 'yaw']) { hist[k].push(d[k]); if (hist[k].length > HISTORY) hist[k].shift(); }
   drawChart();
   drawDac();
+}
+
+function drawOrbit(d) {
+  const c = $('orbitCanvas'), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const cx = w / 2 + 10, cy = h / 2, R = Math.min(w, h) * 0.36, re = R * 0.42;
+  // Sun on the left, rays
+  g.fillStyle = '#f0b72f';
+  g.beginPath(); g.arc(14, cy, 10, 0, 2 * Math.PI); g.fill();
+  g.strokeStyle = 'rgba(240,183,47,.35)';
+  for (const dy of [-40, -20, 0, 20, 40]) { g.beginPath(); g.moveTo(28, cy + dy); g.lineTo(cx - re - 6, cy + dy * 0.4); g.stroke(); }
+  // Earth's shadow (to the right)
+  g.fillStyle = 'rgba(0,0,0,.45)';
+  g.fillRect(cx, cy - re, w - cx, 2 * re);
+  // eclipse arc: sunlit fraction f -> eclipse spans (1-f)*360 deg around the anti-sun direction
+  const f = d.orbit_sunlit_pct >= 0 ? d.orbit_sunlit_pct / 100 : 0.6;
+  const E = (1 - f) * 2 * Math.PI;
+  g.lineWidth = 3;
+  g.strokeStyle = '#3fb950'; g.beginPath(); g.arc(cx, cy, R, E / 2, 2 * Math.PI - E / 2); g.stroke();
+  g.strokeStyle = '#8b98a5'; g.setLineDash([5, 4]); g.beginPath(); g.arc(cx, cy, R, -E / 2, E / 2); g.stroke(); g.setLineDash([]);
+  g.lineWidth = 1;
+  // Earth
+  g.fillStyle = '#2f6fb5'; g.beginPath(); g.arc(cx, cy, re, 0, 2 * Math.PI); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.arc(cx, cy, re, -Math.PI / 2, Math.PI / 2); g.fill();
+  // satellite: angle measured on screen (y down) from the anti-sun direction; sunrise at +E/2
+  let a;
+  if (d.orbit_phase_deg >= 0) a = E / 2 + d.orbit_phase_deg * Math.PI / 180;
+  else a = d.sun ? Math.PI : 0;
+  const sx = cx + R * Math.cos(a), sy = cy - R * Math.sin(a);
+  g.fillStyle = d.sun ? '#f0b72f' : '#e6edf3';
+  g.fillRect(sx - 6, sy - 6, 12, 12);
+  g.strokeStyle = '#0f1419'; g.strokeRect(sx - 6, sy - 6, 12, 12);
+  const css = getComputedStyle(document.documentElement);
+  g.fillStyle = css.getPropertyValue('--muted'); g.font = '11px system-ui';
+  g.fillText('Sun', 4, cy + 26); g.fillText('Earth', cx - 14, cy + 4);
+  g.fillText('sunrise', cx + R * Math.cos(E / 2) + 6, cy - R * Math.sin(E / 2) - 4);
+  g.fillText('sunset', cx + R * Math.cos(-E / 2) + 6, cy - R * Math.sin(-E / 2) + 12);
+  g.fillText('shadow', w - 46, cy + re + 14);
 }
 
 function drawDac() {

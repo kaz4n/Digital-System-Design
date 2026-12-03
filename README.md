@@ -88,16 +88,17 @@ All numbers come from logs in `docs/evidence/` made by the scripts in `tools/` (
 
 | | Status |
 |---|---|
-| Simulation | 12 self-checking testbenches PASS (`bash sim/run.sh all`, Verilator 5.055): UART, I²C reader, CORDIC, filter, PD controller, XADC path, FSMs, DAC (DA2 timing + PWM), fault monitor, CRC-8 framer, display, whole system |
+| Simulation | 13 self-checking testbenches PASS (`bash sim/run.sh all`, Verilator 5.055): UART, I²C reader, CORDIC, filter, PD controller, XADC path, FSMs, DAC (DA2 timing + PWM), fault monitor, CRC-8 framer, display, whole system |
 | Vivado 2025.2 build | A7-100T, 25 MHz, WNS +8.16 ns, 0 critical warnings, 4.4k LUT / 2.5k FF / 18 DSP |
 | XADC | 1000 samples/s (`sample_valid`, FPGA counter + ILA 1000.0 µs), 18 601 conversions/s per channel |
 | DAC | 1000 updates/s, PWM 6.10 kHz; loop-back on VAUX10 and ESP32 ADC agree within 3.6 % |
 | UART / CRC-8 | 0 lost frames out of 10 509 (two receivers); BTND/BTNL injection rejected; 10 host fault scenarios PASS |
 | Latency | IMU sample → ESP32 frame checked: 7.32 ms median, 7.44 ms max (2002 frames) |
 | MQTT | 2 Hz JSON, max interval 852 ms over 242 messages, none missing |
-| Fault detection | SW12 gyro-bias injection on the board: ACC_DISAGREE after 0.5 s, wheel off, recovers |
+| Fault detection | SW12 gyro-bias injection on the board: ACC_DISAGREE after 0.5 s, wheel off, recovers; analog-vs-digital DAC loop-back check (DAC_FAULT) |
+| Sun sensor | LDR → SUN/ECLIPSE FSM; the ESP32 times sunrises/sunsets and shows the orbit position on the dashboard and in MQTT |
 | Dashboard | live on the board (`docs/evidence/dashboard_live.png`) |
 | Reaction wheels | both driven with the restoring sign (100 % of frames), 45–70 % duty with friction compensation, watchdog stop on JA1 pull |
-| Still to do | oscilloscope captures (`docs/scope_checklist.md`) |
+| Scope evidence | ADC-based scope view (ESP32 ADC + XADC loop-back) and ILA at 25 MS/s; optional bench-scope photos per `docs/scope_checklist.md` |
 
 Defaults (easy to change): **QMC5883P** magnetometer (`MAG_TYPE = 2`, mounted 90° to the MPU: `MAG_ROT90`), an **L9110S** motor driver on the ESP32, wheel A = yaw axis, wheel B = roll axis.

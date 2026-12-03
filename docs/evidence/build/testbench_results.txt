@@ -153,6 +153,15 @@ ok    triangle spans 0..4095 with steps <= 8
 --------------------------------------------
 PASS: DAC path (DA2 timing + clamping, PWM, source mapping)
 --------------------------------------------
+================================================ dacmon
+ok    1 Hz triangle, 10 ms lag, noise: flags raised        0
+ok    step 0 -> 4095 with 30 ms lag: flags raised          0
+ok    loop-back wire off: flagged after N samples          100
+ok    wire back: cleared after N samples                   100
+ok    PWM stuck high (code 500, node at full scale): flagged 1
+--------------------------------------------
+PASS: dac_monitor (analog loop-back vs commanded code)
+--------------------------------------------
 ================================================ fault
 --- 1. healthy sensors (values measured on our board)
 ok    flags {imu, shake, mag, disagree}                          0

@@ -161,11 +161,18 @@ def motor_placement():
         pts = [(x, y, z + h), (x + w, y, z + h), (x + w, y + d, z + h), (x, y + d, z + h)]
         ax.add_patch(Polygon([V(*p) for p in pts], fc=col, ec="k", lw=0.8))
         ax.text(*V(x + w / 2 + dx, y + d / 2, z + h + 0.3 + dz), label, fontsize=7.5, ha="center")
-    slab(0.6, 0.6, 0, 2.6, 1.8, 0.25, "#3a7d44", "MPU6500\n(IMU, near centre axis)", dz=0.2)
-    slab(0.4, L - 1.6, L - 0.3, 1.2, 1.2, 0.2, "#7b4fa0", "QMC5883P\n(top corner, far\nfrom both motors)", dz=0.1)
+    # vertical sensor breadboard standing in the cube (plane y = L - 0.6), sticking out above the top
+    bb = [(2.0, L - 0.6, 1.0), (7.0, L - 0.6, 1.0), (7.0, L - 0.6, L + 4.5), (2.0, L - 0.6, L + 4.5)]
+    ax.add_patch(Polygon([V(*p) for p in bb], closed=True, fc="#f2f2f2", ec="#777", lw=1, alpha=.95))
+    for (x0, z0, col, lab) in ((2.6, L + 2.9, "#3a7d44", "MPU6500"), (2.6, L + 1.4, "#7b4fa0", "QMC5883P")):
+        ax.add_patch(Polygon([V(x0, L - 0.65, z0), V(x0 + 1.6, L - 0.65, z0), V(x0 + 1.6, L - 0.65, z0 + 1.2),
+                              V(x0, L - 0.65, z0 + 1.2)], fc=col, ec="k", lw=0.8))
+        ax.text(*V(x0 + 2.0, L - 0.65, z0 + 0.6), lab, fontsize=7.5, va="center")
+    ax.text(*V(7.3, L - 0.6, L + 3.9), "sensor breadboard (vertical)\nsensor -Y = cube up (Z_b)\n"
+            "X_b = X_s,  Y_b = Z_s,  Z_b = -Y_s\nmagnetometer 8+ cm above the motors", fontsize=7.5, ha="left")
     slab(L - 3.4, 0.5, 0, 2.6, 1.2, 0.3, "#c33", "L9110S\ndriver")
     slab(0.5, L - 3.5, 0, 1.6, 2.6, 0.3, "#2a6", "Nano ESP32")
-    slab(L - 3.5, L - 2.0, 0, 3.0, 1.6, 0.6, "#bbb", "USB 5 V\npower bank")
+    slab(L - 2.1, 3.2, 0, 1.8, 1.4, 0.4, "#bbb", "5 V module\n(motor power)")
     # front edges
     for a, b in [((0, 0, 0), (L, 0, 0)), ((L, 0, 0), (L, L, 0)), ((0, 0, 0), (0, 0, L)), ((L, 0, 0), (L, 0, L)),
                  ((L, L, 0), (L, L, L)), ((0, 0, L), (L, 0, L)), ((L, 0, L), (L, L, L)), ((0, 0, L), (0, L, L)),
@@ -177,7 +184,7 @@ def motor_placement():
         e = tuple(o[i] + d[i] for i in range(3))
         ax.annotate("", xy=V(*e), xytext=V(*o), arrowprops=dict(arrowstyle="-|>", color=col, lw=1.6))
         ax.text(*V(*[e[i] + 0.35 * d[i] for i in range(3)]), lab, color=col, fontsize=9, ha="center")
-    ax.set_title("Reaction-wheel placement (MPU6500 axes as mounted; Nexys A7 off-board, linked by Pmod cables)",
+    ax.set_title("CubeSat layout: wheels inside the frame, sensors on the vertical breadboard (cube body axes)",
                  fontsize=10)
     ax.autoscale_view()
     fig.tight_layout()

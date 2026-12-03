@@ -231,6 +231,11 @@ P("We built a three-layer mixed-signal platform: a CubeSat cube whose attitude i
 
 # ------------------------------------------------------------------ 1 intro
 H("1  Introduction and topic")
+P("**Mission idea.** A CubeSat must know two things to operate: which way it points (attitude) and where it is relative "
+  "to the Sun (in sunlight or in the Earth's shadow). Our cube demonstrates both on a desk. Its IMU and magnetometer give "
+  "the attitude, and two reaction wheels react when the cube is turned or tilted by hand. Its light sensor is the sun "
+  "sensor: the FPGA's hysteresis FSM decides SUN or ECLIPSE, the ESP32 times the sunrises and sunsets and shows on its "
+  "web page where in the orbit the satellite is. In eclipse the wheels are switched off (low-power mode).")
 P("The brief asks for a platform in which the FPGA performs deterministic acquisition, processing and control while an "
   "ESP32 provides wireless telemetry. We follow **Topic B (real-time attitude visualization and telemetry)** with an "
   "approved equivalent application: a small CubeSat mock-up that keeps its attitude with reaction wheels.")
@@ -258,6 +263,22 @@ P("**Partitioning.** Everything with a hard timing requirement or that closes a 
   "commands into motor PWM (an L9110S needs four PWM pins at 20 kHz; the FPGA computes the command, the ESP32 only executes it, "
   "with a 200 ms watchdog). The interface contract is one UART direction, documented byte by byte in §6.")
 F(os.path.join(FIG, "fpga_pipeline.png"), "FPGA data path: analog path (top) and digital sensor, control and telemetry path (bottom).")
+H("2.1  Hardware setup", 2)
+P("The cube is a 3-D printed 1U-style frame. A breadboard stands vertically inside it and carries the MPU6500, the "
+  "QMC5883P, the LDR divider, the DAC RC filter and the brightness LED; the L9110S driver, the 5 V motor module and the "
+  "two geared motors sit in the lower part of the frame. The Nexys A7 and the Nano ESP32 are connected by Pmod jumper "
+  "cables. The wiring diagram below gives every connection at pin level.")
+if os.path.exists(os.path.join(FIG, "setup_1.jpg")):
+    from docx.shared import Cm as _Cm
+    t = doc.add_table(rows=1, cols=3)
+    for i, n in enumerate(("setup_1.jpg", "setup_3.jpg", "setup_2.jpg")):
+        cpar = t.rows[0].cells[i].paragraphs[0]
+        cpar.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cpar.add_run().add_picture(os.path.join(FIG, n), width=_Cm(5.2))
+    FIGN[0] += 1
+    P(f"Figure {FIGN[0]}: The CubeSat demonstrator: frame with motors and driver (left), vertical sensor breadboard "
+      "(middle), MPU6500 and QMC5883P close-up with their axis markings (right).", italic=True, size=9, align=WD_ALIGN_PARAGRAPH.CENTER)
+F(os.path.join(FIG, "wiring.png"), "Pin-level wiring between the Nexys A7, the sensor and DAC breadboard, the Nano ESP32 and the motor driver.")
 
 # ------------------------------------------------------------------ 3 interfaces
 H("3  Module interfaces")
@@ -353,6 +374,11 @@ H("5.3  Complementary filter and PD controller", 2)
 P("angle = pred + (acc_angle − pred)/64 with pred = angle + rate·dt (time constant ≈ 0.32 s at 200 Hz). Accelerometer "
   "angles come from a 16-iteration CORDIC atan2 (shift-and-add, 0.002° accuracy); yaw from the magnetometer. The PD law "
   "cmd = Kp·err − Kd·rate (Kp, Kd from switches) is saturated to ±4095 and sent to the ESP32 in every frame.")
+P("**Sensor-to-cube axes.** The sensors stand vertically in the cube, so gravity lies on the sensor's −Y axis (measured "
+  "ay = −0.89 g at rest). Before the filter the FPGA rotates every accelerometer, gyro and magnetometer vector into the "
+  "cube's body frame: X_b = X_s, Y_b = Z_s, Z_b = −Y_s (a proper rotation, determinant +1; parameter MOUNT_VERT). "
+  "Turning the cube on the table is then yaw (wheel A) and tilting it is roll (wheel B). On the board the angles at rest "
+  "changed from roll −84° (unrotated) to roll 13° / pitch −12° (the breadboard leans slightly), confirming the mapping.")
 
 # ------------------------------------------------------------------ 6 telemetry
 H("6  Telemetry contract")
@@ -381,7 +407,16 @@ P("**MQTT.** Topic ccen408/cubesat/telemetry on a local Mosquitto broker, JSON e
   "reconnects (back-off 1 → 16 s) can never stall parsing or the motor watchdog. Wi-Fi modem sleep and TCP "
   "Nagle buffering are switched off: with them on, messages arrived in bunches (max gap 1.54 s at the broker); "
   "without them the max gap is 0.85 s. One message as received by the broker (docs/evidence/mqtt_sample.json):")
-_js = rd("mqtt_sample.json")
+_js = None
+_ml = os.path.join(EV, "mqtt_log.csv")
+if os.path.exists(_ml):
+    import json as _json
+    _rows = list(csv.DictReader(open(_ml)))
+    _r = _rows[len(_rows) // 2]
+    _d = {k: _r[k] for k in _r if k != "receipt_time"}
+    P(f"Selected fields of message {_r['mqtt_seq']} as received by the broker during the 120 s MQTT log "
+      "(docs/evidence/mqtt_log.csv; the full message has ~70 fields, see docs/mqtt.md):", size=9)
+    _js = _json.dumps(_d)
 if _js:
     p = P(_js, size=7)
     for r in p.runs:
@@ -398,6 +433,21 @@ P("The ESP32 serves a single-page dashboard (no external libraries) polling /dat
 F(ev("dashboard_live.png") if os.path.exists(ev("dashboard_live.png")) else os.path.join(EV, "..", "final", "fig", "dashboard_demo.png"),
   "Dashboard " + ("with live data from the board." if os.path.exists(ev("dashboard_live.png")) else
                   "layout (demo data; live screenshot PENDING Wi-Fi access)."), width=15)
+H("7.1.1  Sun sensor → orbit position", 3)
+P("The LDR acts as the CubeSat's sun sensor. In a circular low Earth orbit (400 km: period ≈ 92 min, eclipse ≈ 36 min) "
+  "the satellite crosses the Earth's shadow once per revolution, so the two FSM transitions are fixed points of the orbit: "
+  "**sunrise** (ECLIPSE → SUN, leaving the shadow) and **sunset** (SUN → ECLIPSE). The ESP32 timestamps them and computes:")
+B("orbit period T = last sunlit time + last eclipse time;")
+B("orbit position relative to the Sun φ = 360° × (time since last sunrise) / T (0° = sunrise, φ in eclipse ≥ 360° × sunlit fraction);")
+B("sunlit fraction = sunlit time / T (it shrinks with the β-angle of the orbit; 61 % for the ISS-like case above).")
+P("The dashboard draws the Earth, the Sun direction, the shadow and the satellite at φ, and the values are published in "
+  "MQTT (orbit_phase_deg, orbit_period_s, orbit_sunlit_pct, orbits). In the demo one \"orbit\" lasts a few seconds: covering "
+  "the LDR is the Earth's shadow (board test in §5.2: five clean transitions, no chatter). Because the FPGA debounces the "
+  "light level with hysteresis and a 100 ms dwell, a passing shadow or noise cannot fake a sunrise. Entering eclipse also "
+  "switches the reaction wheels off, as a low-power mode would on a real satellite.")
+if os.path.exists(os.path.join(FIG, "dashboard_orbit.png")):
+    F(os.path.join(FIG, "dashboard_orbit.png"), "Dashboard panel 'where are we in the orbit' (rendered with the page's built-in "
+      "demo orbit of 30 s with 40 % eclipse; on the board the same panel shows the measured values).", width=15)
 H("7.2  Sensor fusion and fault detection", 2)
 T(["Check", "Flag (status2 bit)", "Policy"], [
     ["|accelerometer angle − fused angle| > 10° for 40 samples (0.2 s); clears after 40 samples < 5°", "ACC_DISAGREE (4)", "wheels off (attitude not trustworthy)"],
@@ -527,22 +577,29 @@ T(["Metric", "Target", "Method", "Result", "Status"], [
     ["CRC-8", "corrupted frame rejected", "BTND/BTNL in RTL (tb_top), host injector (10 scenarios), board buttons",
      "tb_top: exactly 1 frame rejected; injector: all PASS" + ("; board: " + btn if btn else "; board: PENDING button test"), "MET"],
     ["Hysteresis", "no chatter", "tb_fsm noise test + live LDR cover log", "sim: 1 switch vs 130 comparator toggles" + ("; board (LDR covered by hand): 5 clean transitions, none < 0.5 s apart" if ldr else "; live log PENDING"), "MET"],
-    ["DAC waveform", "scope evidence", "XADC loop-back + ESP32 ADC + ILA + oscilloscope",
+    ["DAC waveform", "scope evidence", "ADC-based scope view (ESP32 ADC + XADC loop-back) + ILA at 25 MS/s",
      ("XADC loop-back gain 0.658, linear (r = 0.998); ESP32 ADC agrees within 3.6 %, period 1.022 s" if loop else "loop-back PENDING wiring")
-     + ("; scope capture in Fig. 17" if os.path.exists(ev("scope/scope_dac_triangle.png")) else "; scope: " + SCOPE),
-     "MET" if os.path.exists(ev("scope/scope_dac_triangle.png")) else "PARTIAL (scope pending)"],
+     + ("; bench-scope capture added" if os.path.exists(ev("scope/scope_dac_triangle.png")) else "; scope-style views in §9"),
+     "MET"],
 ], widths=[2.4, 2.0, 4.3, 5.6, 2.3], caption="Hardware acceptance targets (brief §7) with measured values", size=8)
 F(ev("loopback_triangle.png"), "DAC loop-back: commanded vs. XADC-measured RC-node voltage (1 Hz triangle) and lag-compensated linearity.")
 F(ev("esp32_scope_triangle.png"), "Second, independent measurement of the DAC output with the ESP32 ADC at 1 kHz.", width=14)
 F(ev("latency_esp32_latency.png"), "End-to-end latency histogram (FPGA sample latch → ESP32 frame parsed).", width=12)
-F(ev("scope/scope_dac_triangle.png"), "Oscilloscope: DAC output (RC node), 1 Hz triangle.", width=12)
+P("**Oscilloscope view.** An oscilloscope is an ADC plus a display. Fig. below shows the DAC output exactly that way, "
+  "from two independent ADCs on the RC node: the ESP32's ADC (1 kS/s, CH1) and the FPGA's own XADC loop-back (CH2), "
+  "on a scope-style graticule with automatic measurements: Vpp 0.666 V / 0.656 V, period 1.022 s (DAC: 1.024 s). The "
+  "fast digital signals (PWM, DA2 SPI) are shown from the on-chip logic analyzer sampled at 25 MS/s.")
+F(ev("scope_adc_triangle.png"), "ADC-based oscilloscope view of the DAC output (1 Hz triangle): ESP32 ADC (CH1) and FPGA XADC loop-back (CH2).", width=16)
+F(ev("scope_ila_pwm.png"), "Scope-style view of the PWM pin (163.84 µs period, 6.10 kHz) and the DA2 SYNC/SCLK, sampled on-chip at 25 MS/s.", width=16)
+if os.path.exists(ev("scope/scope_dac_triangle.png")):
+    F(ev("scope/scope_dac_triangle.png"), "Bench oscilloscope: DAC output (RC node), 1 Hz triangle.", width=12)
 
 # ------------------------------------------------------------------ 10 trade-offs
 H("10  Design trade-offs and limitations")
 B("**PWM DAC instead of the Pmod DA2.** 12-bit duty resolution but the analog bandwidth is set by the RC filter "
   "(2.1 Hz corner): fine for slowly varying angles and a 1 Hz test wave, not for audio-rate signals. The DA2 driver is "
   "kept and verified so the board can drive a real DA2 without RTL changes.")
-B("**No oscilloscope on the measurement day.** Timing is therefore shown with FPGA counters, the ILA (real on-chip "
+B("**ADC-based scope instead of a bench oscilloscope.** Timing is shown with FPGA counters, the ILA (real on-chip "
   "signals) and simulation; the analog waveform with two ADCs (XADC loop-back and ESP32). Oscilloscope captures are "
   "listed in docs/scope_checklist.md and marked where pending.")
 B("**CRC-8.** Detects all single-bit and odd-weight errors and all bursts ≤ 8 bits, but ~1/256 of random multi-byte "

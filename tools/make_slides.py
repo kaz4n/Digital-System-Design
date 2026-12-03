@@ -156,7 +156,7 @@ notes(s, "Tarek Alhafez (~40 s): Top row is the analog path: the XADC runs in se
 # ------------------------------------------------------------------ 4 mixed signal
 s = new("Title Only", "Mixed-signal: XADC in, DAC out")
 if os.path.exists(os.path.join(EV, "loopback_triangle.png")):
-    pic(s, os.path.join(EV, "loopback_triangle.png"), 0.75, 1.85, w=7.6)
+    pic(s, os.path.join(EV, "scope_adc_triangle.png"), 0.75, 1.85, w=7.6)
     cap = "Loop-back on the board: measured gain 0.658 (built divider), linear r = 0.998; independent ESP32 ADC agrees within 3.6 %." if loop else ""
 else:
     pic(s, os.path.join(EV, "ila", "ila_da2_pwm.png"), 0.75, 1.85, w=7.6)
@@ -173,6 +173,19 @@ notes(s, "Abdulaziz Alameri (~40 s): We had no Pmod DA2, so the instructor appro
          "an RC filter turns it into 0 to 0.825 V, and we feed that node back into a second XADC channel, so the FPGA "
          "measures its own output in every frame. That is our scope-free proof of the analog output. The DA2 SPI "
          "driver is still built and verified in simulation and with the on-chip logic analyzer.")
+
+# ------------------------------------------------------------------ 4b sun sensor -> orbit
+s = new("Title Only", "Sun sensor: where are we in the orbit?")
+pic(s, os.path.join(FIG, "dashboard_orbit.png"), 0.75, 1.8, w=11.8)
+text(s, 0.9, 5.35, 11.5, 1.6, [
+    [("SUN / ECLIPSE ", {"bold": True, "color": BLUE}), "from the LDR through the FPGA's hysteresis FSM (500 / 250, 100 ms dwell)"],
+    [("Sunrise / sunset ", {"bold": True, "color": BLUE}), "are fixed points of the orbit → period, position φ = 360° · t_since_sunrise / T, sunlit fraction"],
+    [("Eclipse = low-power mode: ", {"bold": True, "color": BLUE}), "the FPGA switches the reaction wheels off (real LEO: 92 min orbit, ~36 min eclipse)"],
+], size=14)
+notes(s, "Tarek Alhafez (~30 s): The light sensor is our sun sensor. The FPGA turns the light level into SUN or ECLIPSE "
+         "with hysteresis, so a passing shadow cannot fake a sunrise. Once per orbit a satellite crosses the Earth's shadow, "
+         "so sunrise and sunset are fixed points: the ESP32 times them, gets the orbit period and draws where we are "
+         "relative to the Sun. In the demo, covering the sensor is the Earth's shadow, and in eclipse the wheels switch off.")
 
 # ------------------------------------------------------------------ 5 telemetry
 s = new("Title Only", "Telemetry: CRC-8, resync, MQTT")
@@ -201,7 +214,7 @@ rows = [
     ("MQTT period", "≤ 1 s", f"{MQ_MAX:.0f} ms max" if MQ_MAX else "PENDING", "broker timestamps"),
     ("CRC-8 rejection", "corrupt frame rejected", "yes", "BTND/BTNL, tb_top, host injector"),
     ("Hysteresis", "no chatter", "1 vs 130 toggles", "tb_fsm noise test"),
-    ("DAC waveform", "scope evidence", "loop-back r = 0.998", "XADC + ESP32 ADC; scope pending"),
+    ("DAC waveform", "scope evidence", "Vpp 0.666 V, 1.022 s", "ADC scope view (2 ADCs) + ILA"),
 ]
 tbl = s.shapes.add_table(len(rows), 4, Inches(0.9), Inches(1.95), Inches(7.4), Inches(4.2)).table
 tbl._tbl.tblPr.find(qn("a:tableStyleId")).text = TABLE_STYLE
@@ -229,10 +242,11 @@ notes(s, "Yousef Alawadi (~35 s): Left, every acceptance target from the brief w
 
 # ------------------------------------------------------------------ 7 advanced features
 s = new("Title Only", "Advanced features")
-pic(s, os.path.join(FIG, "motor_placement.png"), 0.75, 1.75, h=4.85)
+pic(s, os.path.join(FIG, "setup_1.jpg"), 0.75, 1.75, h=4.85)
+pic(s, os.path.join(EV, "motor_test.png"), 8.3, 4.95, w=4.3) if os.path.exists(os.path.join(EV, "motor_test.png")) else None
 dash = os.path.join(EV, "dashboard_live.png") if os.path.exists(os.path.join(EV, "dashboard_live.png")) else os.path.join(FIG, "dashboard_demo.png")
-pic(s, dash, 6.6, 1.75, h=3.1)
-text(s, 9.45, 1.75, 3.3, 3.2, [
+pic(s, dash, 4.6, 1.75, h=4.85)
+text(s, 8.3, 1.75, 4.4, 3.2, [
     [("1 Web dashboard: ", {"bold": True, "color": BLUE}), "sensors, FSM states, DAC, link status, live"],
     [("2 Fusion + faults: ", {"bold": True, "color": BLUE}), "accel/gyro/mag + analog loop-back vs DAC code; SW12 injection → wheels off"],
     [("3 Reaction wheels: ", {"bold": True, "color": BLUE}), "FPGA PD law, 200 ms watchdog, eclipse = off"],

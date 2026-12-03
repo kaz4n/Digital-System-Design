@@ -249,10 +249,41 @@ WiFiClient   net;
 PubSubClient mqtt(net);
 uint32_t     mqttSeq = 0, mqttFails = 0;
 
+// ---------------------------------------------------------------- sun sensor -> orbit position
+// The FPGA's SUN/ECLIPSE FSM (status2 bit 2) says whether the Sun is visible. In orbit the
+// satellite enters the Earth's shadow once per revolution, so the timing of the transitions
+// tells where we are: sunrise = leaving the shadow, sunset = entering it.
+//   period   = last sunlit time + last eclipse time
+//   phase    = time since the last sunrise / period  (0 deg = sunrise, Sun-relative)
+//   sunlit fraction = sunlit time / period
+// (A 400 km LEO orbit: ~92 min period, ~36 min eclipse. The demo compresses an "orbit"
+//  into seconds: covering the LDR = the Earth's shadow.)
+struct Orbit {
+  bool     known = false, sun = false;
+  uint32_t tChange = 0, tSunrise = 0, sunMs = 0, eclMs = 0, orbits = 0;
+} orbit;
+
+void orbitUpdate(bool sunNow) {
+  uint32_t now = millis();
+  if (!orbit.known) { orbit.known = true; orbit.sun = sunNow; orbit.tChange = now; return; }
+  if (sunNow == orbit.sun) return;
+  uint32_t dur = now - orbit.tChange;
+  if (sunNow) { orbit.eclMs = dur; orbit.tSunrise = now; orbit.orbits++; }   // sunrise
+  else        { orbit.sunMs = dur; }                                         // sunset
+  orbit.sun = sunNow; orbit.tChange = now;
+}
+
 int buildJson(char *out, size_t n, const Snapshot &s) {
   auto deg = [](int16_t v) { return v / 128.0f; };
   const int16_t *w = s.words;
   uint16_t st = (uint16_t)w[W_STATUS], st2 = (uint16_t)w[W_STATUS2];
+  float orbitState  = orbit.known ? (millis() - orbit.tChange) / 1000.0f : 0;     // time in the current state
+  float orbitPeriod = (orbit.sunMs && orbit.eclMs) ? (orbit.sunMs + orbit.eclMs) / 1000.0f : 0;
+  float orbitPhase  = -1, orbitSunPct = -1;
+  if (orbitPeriod > 0 && orbit.orbits) {
+    orbitPhase  = fmodf((millis() - orbit.tSunrise) / 1000.0f / orbitPeriod, 1.0f) * 360.0f;
+    orbitSunPct = 100.0f * orbit.sunMs / 1000.0f / orbitPeriod;
+  }
   return snprintf(out, n,
     "{\"seq\":%u,\"timestamp_ms\":%lu,\"mqtt_seq\":%lu,"
     "\"ok\":%s,\"age\":%lu,\"fps\":%lu,"
@@ -270,7 +301,9 @@ int buildJson(char *out, size_t n, const Snapshot &s) {
     "\"inj_crc\":%d,\"inj_sync\":%d,"
     "\"xadc_rate_hz\":%d,\"dac_rate_hz\":%d,\"conv_rate_hz\":%u,"
     "\"latency_us\":%lu,\"latency_min_us\":%lu,\"latency_max_us\":%lu,"
-    "\"mqtt\":%d,\"rssi\":%d}",
+    "\"mqtt\":%d,\"rssi\":%d,"
+    "\"orbit_state_s\":%.1f,\"orbit_sun_s\":%.1f,\"orbit_eclipse_s\":%.1f,\"orbit_period_s\":%.1f,"
+    "\"orbit_phase_deg\":%.0f,\"orbit_sunlit_pct\":%.0f,\"orbits\":%lu}",
     (uint16_t)w[W_COUNT], (unsigned long)millis(), (unsigned long)mqttSeq,
     s.haveFrame ? "true" : "false", (unsigned long)(millis() - s.lastFrameMs), (unsigned long)s.frameRate,
     deg(w[W_ROLL]), deg(w[W_PITCH]), deg(w[W_YAW]),
@@ -289,14 +322,16 @@ int buildJson(char *out, size_t n, const Snapshot &s) {
     w[W_INJ] & 0xFF, (w[W_INJ] >> 8) & 0xFF,
     w[W_XADC_RATE], w[W_DAC_RATE], (uint16_t)w[W_CONV_RATE],
     (unsigned long)s.latencyUs, (unsigned long)s.latMinUs, (unsigned long)s.latMaxUs,
-    mqtt.connected() ? 1 : 0, WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0);
+    mqtt.connected() ? 1 : 0, WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0,
+    orbitState, orbit.sunMs / 1000.0f, orbit.eclMs / 1000.0f, orbitPeriod, orbitPhase, orbitSunPct,
+    (unsigned long)orbit.orbits);
 }
 
 // ---------------------------------------------------------------- web
 WebServer server(80);
 void handleRoot() { server.send_P(200, "text/html", DASHBOARD_HTML); }
 void handleData() {
-  static char json[1800];
+  static char json[2200];
   Snapshot s = snapshot();
   buildJson(json, sizeof(json), s);
   server.sendHeader("Cache-Control", "no-store");
@@ -363,6 +398,7 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  { Snapshot o = snapshot(); if (o.haveFrame) orbitUpdate((o.words[W_STATUS2] >> 2) & 1); }
   mqttService();
 
   while (logTail != logHead) {                     // per-frame log lines queued by uartTask
@@ -389,7 +425,7 @@ void loop() {
     pubMs += MQTT_PERIOD_MS;
     Snapshot s = snapshot();
     if (mqtt.connected() && s.haveFrame) {
-      static char json[1800];
+      static char json[2200];
       int n = buildJson(json, sizeof(json), s);
       if (mqtt.publish(TOPIC, (const uint8_t *)json, n, false)) mqttSeq++;
     }

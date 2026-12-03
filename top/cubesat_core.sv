@@ -32,6 +32,7 @@ module cubesat_core #(
     parameter int STARTUP_MS = 100,
     parameter int MAG_TYPE   = 0,      // 0 = QMC5883L, 1 = HMC5883L, 2 = QMC5883P
     parameter bit MAG_ROT90  = 0,      // 1 = magnetometer turned 90 deg vs the MPU (see below)
+    parameter bit MOUNT_VERT = 0,      // 1 = sensor breadboard stands vertically in the cube (see below)
     parameter int CAL_LOG2   = 8,
     parameter int LIGHT_HZ   = 1000,   // XADC sample rate after decimation (sample_valid)
     parameter int DAC_HZ     = 1000,   // DAC update rate
@@ -122,9 +123,28 @@ module cubesat_core #(
   //   magnetometer Y = MPU X   ->  mx (MPU frame) =  my (raw)
   //   magnetometer X = -MPU Y  ->  my (MPU frame) = -mx (raw)
   // Telemetry keeps sending the raw values.
-  logic signed [15:0] mx_body, my_body;
-  assign mx_body = MAG_ROT90 ? my       : mx;
-  assign my_body = MAG_ROT90 ? 16'(-mx) : my;
+  logic signed [15:0] mx_m, my_m;                  // magnetometer in the MPU's axes
+  assign mx_m = MAG_ROT90 ? my       : mx;
+  assign my_m = MAG_ROT90 ? 16'(-mx) : my;
+
+  // Sensor -> cube (body) axes. In the cube the breadboard stands vertically, so
+  // gravity is on the sensor's -Y axis (measured: ay = -0.89 g at rest).
+  // Body frame: X_b = X_s, Y_b = Z_s, Z_b = -Y_s (right-handed, Z_b = cube "up"),
+  // so turning the cube on the table is yaw (wheel A) and tilting it is roll (wheel B).
+  // MOUNT_VERT = 0 keeps the old flat-breadboard frame (used by tb_top).
+  function automatic logic signed [15:0] neg16(input logic signed [15:0] v);
+    return (v == -16'sd32768) ? 16'sd32767 : -v;    // no overflow on -(-32768)
+  endfunction
+  logic signed [15:0] ax_b, ay_b, az_b, gx_b, gy_b, gz_b, mx_body, my_body, mz_body;
+  assign ax_b    = ax;
+  assign ay_b    = MOUNT_VERT ? az           : ay;
+  assign az_b    = MOUNT_VERT ? neg16(ay)    : az;
+  assign gx_b    = gx;
+  assign gy_b    = MOUNT_VERT ? gz           : gy;
+  assign gz_b    = MOUNT_VERT ? neg16(gy)    : gz;
+  assign mx_body = mx_m;
+  assign my_body = MOUNT_VERT ? mz           : my_m;
+  assign mz_body = MOUNT_VERT ? neg16(my_m)  : mz;
 
   // ---- sensor fault injection (SW12): a gyro bias jump on x, inside the FPGA.
   // The fused roll then drifts away from the accelerometer roll and the
@@ -133,14 +153,15 @@ module cubesat_core #(
   logic signed [16:0] gx_sum;
   logic signed [15:0] gx_used;
   assign inject_fault = sw_s[12];
-  assign gx_sum  = 17'(gx) + (inject_fault ? 17'(INJ_GYRO) : 17'sd0);
+  assign gx_sum  = 17'(gx_b) + (inject_fault ? 17'(INJ_GYRO) : 17'sd0);
   assign gx_used = (gx_sum > 17'sd32767) ? 16'sd32767 : (gx_sum < -17'sd32768) ? -16'sd32768 : 16'(gx_sum);
 
   logic shake, acc_disagree, mag_fault, imu_fault;
 
   attitude_filter #(.SAMPLE_HZ(SAMPLE_HZ), .CAL_LOG2(CAL_LOG2)) u_att (
     .clk, .reset, .recal(recal_pulse),
-    .sample_valid, .ax, .ay, .az, .gx(gx_used), .gy, .gz, .mx(mx_body), .my(my_body), .mz, .mpu_ok,
+    .sample_valid, .ax(ax_b), .ay(ay_b), .az(az_b), .gx(gx_used), .gy(gy_b), .gz(gz_b),
+    .mx(mx_body), .my(my_body), .mz(mz_body), .mpu_ok,
     .mag_ok(mag_ok && !mag_fault),              // magnetometer fault -> yaw from the gyro only
     .acc_trust(!shake),                         // shaking -> no accelerometer correction
     .out_valid(att_valid), .calibrating,
@@ -149,7 +170,7 @@ module cubesat_core #(
 
   // ---- sensor cross-checks (Attitude/fault_monitor.sv)
   fault_monitor #(.CLK_HZ(CLK_HZ)) u_fault (
-    .clk, .reset, .sample_valid, .att_valid, .ax, .ay, .az, .mx(mx_body), .my(my_body), .mz,
+    .clk, .reset, .sample_valid, .att_valid, .ax(ax_b), .ay(ay_b), .az(az_b), .mx(mx_body), .my(my_body), .mz(mz_body),
     .mpu_ok, .mag_ok, .roll, .pitch, .acc_roll, .acc_pitch,
     .shake, .acc_disagree, .mag_fault, .imu_fault);
 
