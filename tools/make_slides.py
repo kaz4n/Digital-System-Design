@@ -147,7 +147,7 @@ stat(s, 0.9, 5.25, 2.9, "1000 /s", "XADC samples (sample_valid), FPGA-counted")
 stat(s, 3.95, 5.25, 2.9, "16 taps", "moving average, settles in 16 ms")
 stat(s, 7.0, 5.25, 2.9, f"+{WNS} ns", "timing slack at 25 MHz, no gated clocks")
 stat(s, 10.05, 5.25, 2.6, f"{NTB}/{NTB}", "self-checking testbenches pass")
-notes(s, "Abdulaziz Alameri (~40 s): Top row is the analog path: the XADC runs in sequencer mode, a 1 kHz clock enable "
+notes(s, "Tarek Alhafez (~40 s): Top row is the analog path: the XADC runs in sequencer mode, a 1 kHz clock enable "
          "gives a sample_valid handshake, a 16-tap running-sum moving average, then the SUN/ECLIPSE hysteresis FSM "
          "(500 / 250 counts). Bottom row: our I2C controller reads the IMU at 200 Hz, a CORDIC plus complementary "
          "filter gives roll, pitch, yaw in Q16.16, a fault monitor cross-checks the sensors, and the PD controller "
@@ -201,6 +201,7 @@ rows = [
     ("MQTT period", "≤ 1 s", f"{MQ_MAX:.0f} ms max" if MQ_MAX else "PENDING", "broker timestamps"),
     ("CRC-8 rejection", "corrupt frame rejected", "yes", "BTND/BTNL, tb_top, host injector"),
     ("Hysteresis", "no chatter", "1 vs 130 toggles", "tb_fsm noise test"),
+    ("DAC waveform", "scope evidence", "loop-back r = 0.998", "XADC + ESP32 ADC; scope pending"),
 ]
 tbl = s.shapes.add_table(len(rows), 4, Inches(0.9), Inches(1.95), Inches(7.4), Inches(4.2)).table
 tbl._tbl.tblPr.find(qn("a:tableStyleId")).text = TABLE_STYLE
@@ -233,7 +234,7 @@ dash = os.path.join(EV, "dashboard_live.png") if os.path.exists(os.path.join(EV,
 pic(s, dash, 6.6, 1.75, h=3.1)
 text(s, 9.45, 1.75, 3.3, 3.2, [
     [("1 Web dashboard: ", {"bold": True, "color": BLUE}), "sensors, FSM states, DAC, link status, live"],
-    [("2 Fusion + faults: ", {"bold": True, "color": BLUE}), "4 cross-checks; SW12 gyro-bias injection → wheels off"],
+    [("2 Fusion + faults: ", {"bold": True, "color": BLUE}), "accel/gyro/mag + analog loop-back vs DAC code; SW12 injection → wheels off"],
     [("3 Reaction wheels: ", {"bold": True, "color": BLUE}), "FPGA PD law, 200 ms watchdog, eclipse = off"],
     [("4 Robust telemetry: ", {"bold": True, "color": BLUE}), "CRC-8, resync, injection, loss statistics"],
 ], size=13)

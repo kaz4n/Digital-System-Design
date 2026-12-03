@@ -316,12 +316,12 @@ T(["Quantity", "Format", "Range / resolution", "Saturation / overflow"], [
     ["|a|², |m|² (fault monitor)", "UQ32.0", "1 g² = 268 435 456", "3·32768² < 2³²"],
 ], widths=[3.9, 3.6, 4.6, 4.5], caption="Number formats", size=8)
 P("**XADC scaling.** Unipolar 12-bit: V = code / 4096 × 1.0 V. LDR divider: 3.3 V – 15 kΩ – LDR – node – 10 kΩ – GND, "
-  "so V = 3.3 V × 10 kΩ / (25 kΩ + R_LDR) and R_LDR = 33 kΩ·V⁻¹·(1 V) − 25 kΩ:")
+  "so V = 3.3 V × 10 kΩ / (25 kΩ + R_LDR), i.e. R_LDR = (33 kΩ·V) / V − 25 kΩ = 33 kΩ / (V / 1 V) − 25 kΩ:")
 T(["Condition (measured)", "light code", "Voltage", "R_LDR (computed)"], [
     ["LDR covered with a finger", "≈ 60", "15 mV", "≈ 2.2 MΩ (dark)"],
     ["Eclipse threshold T_LO", "250", "61 mV", "516 kΩ"],
     ["Sun threshold T_HI", "500", "122 mV", "245 kΩ"],
-    ["Lab room light (this report's runs)", "≈ 1 700 – 2 100", "0.41 – 0.51 V", "≈ 40 – 55 kΩ"],
+    ["Lab room light (varies with lamps and daylight)", "≈ 800 – 2 100", "0.20 – 0.51 V", "≈ 40 – 140 kΩ"],
     ["Torch / bright", "up to 3 470", "0.85 V", "≈ 14 kΩ"],
 ], widths=[5.0, 3.0, 3.0, 5.6], caption="Light sensor scaling (code → V → LDR resistance)")
 P("**DAC scaling.** PWM average = 3.3 V × code / 4096 on JB1. The RC filter divides by 10 kΩ / (30 kΩ + 10 kΩ) = 0.25, "
@@ -405,6 +405,7 @@ T(["Check", "Flag (status2 bit)", "Policy"], [
     ["|a| outside 0.60…1.30 g (sensor reads 0.86 g at rest)", "SHAKE (6)", "no accelerometer correction (gyro only)"],
     ["MPU NACK, or no IMU sample for 50 ms", "IMU_FAULT (7)", "wheels off"],
     ["SW12: +50 °/s gyro-x bias injected inside the FPGA", "INJECT (8)", "demonstrates disagreement live"],
+    ["analog vs digital: XADC loop-back (analog) vs commanded DAC code (digital) differ by > 250 LSB for 100 ms", "DAC_FAULT (9)", "analog output flagged invalid (dashboard, MQTT, LED17 red)"],
 ], widths=[8.0, 3.2, 5.4], caption="Cross-checks and fault policy (fault_monitor.sv)", size=8.5)
 P("tb_fault checks the exact sample counts (flag after 40, clear after 40), the hysteresis band, the shake gating, both "
   "magnetometer faults, NACK and stale IMU, and that noise straddling 10° never raises a spurious flag while noise around "
@@ -471,6 +472,7 @@ tbs = [
     ["tb_fsm", "step, noise around T_HI and T_LO, slow ramp, dwell, tilt, noisy ramp through MA", "exact transition counts (no chatter), thresholds 501/249"],
     ["tb_dac", "DA2 step, ramp, out-of-range, bit pattern; PWM codes; source mapping, triangle", "DAC121S101 receiver model, setup on falling SCLK, SYNC gap, clamping, PWM high time = code"],
     ["tb_fault", "agree/disagree streams, shake, magnet, NACK, stale, noise", "flag timing in samples, hysteresis, policy inputs"],
+    ["tb_dacmon", "loop-back model (gain 0.658, lag, noise): triangle, step, wire off, PWM stuck", "no false flag with lag/steps; flag and clear after exactly 100 samples"],
     ["tb_framer", "two frames, both injections", "CRC vs. Python reference (0x8A, 0xEA), check value 0xF4"],
     ["tb_display", "7-segment values", "digits and signs"],
     ["tb_top", "whole design with I²C device models", "frames decoded like the ESP32, angles, control, FSM, BTND rejection, SW12 fault policy"],

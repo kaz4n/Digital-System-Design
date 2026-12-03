@@ -20,7 +20,7 @@ ATT_FILES=("$ROOT/Attitude/cordic_atan2.sv" "$ROOT/Attitude/attitude_filter.sv" 
 MOTOR_FILES=("$ROOT/Motor/attitude_controller.sv")
 XADC_FILES=("$ROOT/XADC/light_sensor.sv" "$ROOT/Filter/moving_average.sv")
 FSM_FILES=("$ROOT/Control/hysteresis_fsm.sv" "$ROOT/Filter/moving_average.sv")
-DAC_FILES=("$ROOT/DAC/da2_driver.sv" "$ROOT/DAC/pwm_dac.sv" "$ROOT/DAC/dac_source.sv")
+DAC_FILES=("$ROOT/DAC/da2_driver.sv" "$ROOT/DAC/pwm_dac.sv" "$ROOT/DAC/dac_source.sv" "$ROOT/DAC/dac_monitor.sv")
 TOP_FILES=("$ROOT/XADC/xadc_reader.sv" "$ROOT/XADC/light_sensor.sv" "$ROOT/Filter/moving_average.sv"
            "$ROOT/Control/hysteresis_fsm.sv" "$ROOT/Control/debounce.sv" "$ROOT/Control/rate_counter.sv"
            "${DAC_FILES[@]}" "$ROOT/Telemetry/telemetry_framer.sv" "$ROOT/Display/seven_seg_display.sv" "$ROOT/top/cubesat_core.sv")
@@ -47,10 +47,11 @@ case "${1:-all}" in
   xadc)     run_test xadc     tb_xadc             "$SIM/tb_xadc.sv" "${XADC_FILES[@]}" ;;
   fsm)      run_test fsm      tb_fsm              "$SIM/tb_fsm.sv" "${FSM_FILES[@]}" ;;
   dac)      run_test dac      tb_dac              "$SIM/tb_dac.sv" "${DAC_FILES[@]}" ;;
+  dacmon)   run_test dacmon   tb_dacmon           "$SIM/tb_dacmon.sv" "$ROOT/DAC/dac_monitor.sv" ;;
   fault)    run_test fault    tb_fault            "$SIM/tb_fault.sv" "$ROOT/Attitude/fault_monitor.sv" ;;
   framer)   run_test framer   tb_framer           "$SIM/tb_framer.sv" "$ROOT/Telemetry/telemetry_framer.sv" "${UART_FILES[@]}" ;;
   top)      TRACE=" " run_test top      tb_top              "$SIM/tb_top.sv" "$SIM/i2c_slave_model.sv" "${TOP_FILES[@]}" \
                               "${I2C_FILES[@]}" "${ATT_FILES[@]}" "${MOTOR_FILES[@]}" "${UART_FILES[@]}" "${FX_FILES[@]}" ;;
-  all)      for t in uart sensor cordic attitude motor xadc fsm dac fault framer display top; do bash "$0" "$t"; done ;;
-  *)        echo "unknown test '$1' (uart sensor cordic attitude motor xadc fsm dac fault framer display top all)"; exit 1 ;;
+  all)      for t in uart sensor cordic attitude motor xadc fsm dac dacmon fault framer display top; do bash "$0" "$t"; done ;;
+  *)        echo "unknown test '$1' (uart sensor cordic attitude motor xadc fsm dac dacmon fault framer display top all)"; exit 1 ;;
 esac

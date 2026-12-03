@@ -261,7 +261,7 @@ int buildJson(char *out, size_t n, const Snapshot &s) {
     "\"ax\":%d,\"ay\":%d,\"az\":%d,\"gx\":%d,\"gy\":%d,\"gz\":%d,\"mx\":%d,\"my\":%d,\"mz\":%d,"
     "\"temp\":%.2f,\"light\":%d,\"light_raw\":%d,"
     "\"dac_value\":%d,\"dac_source\":%d,\"dac_meas\":%d,"
-    "\"sun\":%d,\"tilt_alarm\":%d,\"fault_acc\":%d,\"fault_mag\":%d,\"fault_shake\":%d,\"fault_imu\":%d,\"fault_inject\":%d,"
+    "\"sun\":%d,\"tilt_alarm\":%d,\"fault_acc\":%d,\"fault_mag\":%d,\"fault_shake\":%d,\"fault_imu\":%d,\"fault_inject\":%d,\"fault_dac\":%d,"
     "\"cmd_a\":%d,\"cmd_b\":%d,\"cmdA\":%d,\"cmdB\":%d,"
     "\"status\":%u,\"status2\":%u,\"mpuOk\":%d,\"magOk\":%d,\"cal\":%d,\"enA\":%d,\"enB\":%d,\"invA\":%d,\"invB\":%d,"
     "\"kp\":%d,\"kd\":%d,\"motors\":%d,"
@@ -278,7 +278,7 @@ int buildJson(char *out, size_t n, const Snapshot &s) {
     w[W_AX], w[W_AY], w[W_AZ], w[W_GX], w[W_GY], w[W_GZ], w[W_MX], w[W_MY], w[W_MZ],
     w[W_TEMP] / 333.87f + 21.0f, w[W_LIGHT], w[W_LIGHT_RAW],
     w[W_DAC], st2 & 3, w[W_DAC_MEAS],
-    (st2 >> 2) & 1, (st2 >> 3) & 1, (st2 >> 4) & 1, (st2 >> 5) & 1, (st2 >> 6) & 1, (st2 >> 7) & 1, (st2 >> 8) & 1,
+    (st2 >> 2) & 1, (st2 >> 3) & 1, (st2 >> 4) & 1, (st2 >> 5) & 1, (st2 >> 6) & 1, (st2 >> 7) & 1, (st2 >> 8) & 1, (st2 >> 9) & 1,
     w[W_CMD_A], w[W_CMD_B], w[W_CMD_A], w[W_CMD_B],
     st, st2, st & 1, (st >> 1) & 1, (st >> 2) & 1, (st >> 3) & 1, (st >> 4) & 1, (st >> 5) & 1, (st >> 6) & 1,
     ((st >> 8) & 0xF) * 16, ((st >> 12) & 0xF) * 4, s.motorsOn ? 1 : 0,

@@ -35,6 +35,7 @@ if {$design eq "step1"} {
     "$root/DAC/dac_source.sv" \
     "$root/DAC/pwm_dac.sv" \
     "$root/DAC/da2_driver.sv" \
+    "$root/DAC/dac_monitor.sv" \
     "$root/Attitude/cordic_atan2.sv" \
     "$root/Attitude/attitude_filter.sv" \
     "$root/Attitude/fault_monitor.sv" \

@@ -222,6 +222,10 @@ module cubesat_core #(
                     .sync_n(da2_sync_n), .dina(da2_dina), .dinb(da2_dinb), .sclk(da2_sclk),
                     .code_a(), .code_b());
 
+  // analog-vs-digital cross-check: XADC loop-back must follow the commanded DAC code
+  logic dac_fault;
+  dac_monitor u_dacmon (.clk, .reset, .sample_valid(light_valid), .code(dac_code), .dac_meas, .dac_fault);
+
   // ---------------------------------------------------------------- rate counters (per second)
   logic [15:0] xadc_rate, xadc_conv_rate, dac_rate;
   rate_counter #(.CLK_HZ(CLK_HZ)) u_rate_xadc (.clk, .reset, .pulse(light_valid), .rate(xadc_rate));
@@ -264,7 +268,7 @@ module cubesat_core #(
     .x(target_yaw),  .y(target_yaw_q7),  .ovf(unused_ovf[1]), .inx(unused_inx[1]));
 
   logic [15:0] status, status2;
-  assign status2 = {7'd0, inject_fault, imu_fault, shake, mag_fault, acc_disagree, tilt_alarm, sun, dac_sel};
+  assign status2 = {6'd0, dac_fault, inject_fault, imu_fault, shake, mag_fault, acc_disagree, tilt_alarm, sun, dac_sel};
   assign status = {sw_s[11:8], sw_s[7:4], 1'b0, sw_s[3], sw_s[2], en_b, en_a, calibrating, mag_ok, mpu_ok};
 
   // word i lives in bits [16*i +: 16]  (keep in sync with docs/telemetry_frame.md)
@@ -362,7 +366,7 @@ module cubesat_core #(
   assign rgb[1] = dim && (dac_sel == 2'd1 || dac_sel == 2'd3);   // LED16 green
   assign rgb[0] = dim && (dac_sel == 2'd2 || dac_sel == 2'd3);   // LED16 blue
   logic any_fault;
-  assign any_fault = tilt_alarm || acc_disagree || mag_fault || shake || imu_fault;
+  assign any_fault = tilt_alarm || acc_disagree || mag_fault || shake || imu_fault || dac_fault;
   assign rgb[5] = dim && any_fault;                              // LED17 red: tilt alarm or sensor fault
   assign rgb[4] = dim && sun && !any_fault;                      // LED17 green
   assign rgb[3] = dim && !sun && !any_fault;                     // LED17 blue

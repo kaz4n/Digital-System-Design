@@ -197,7 +197,7 @@ function demoFrame() {
     dac_value: Math.round(2048 + 2047 * (2 * Math.abs(((t % 1.024) / 1.024) - 0.5) * 2 - 1)), dac_source: 3,
     dac_meas: 0, dac_rate_hz: 1000, xadc_rate_hz: 1000, conv_rate_hz: 18601,
     sun: light > 500 ? 1 : 0, tilt_alarm: Math.abs(roll) > 20 ? 1 : 0, fault_acc: 0, fault_mag: 0, fault_shake: 0,
-    fault_imu: 0, fault_inject: 0, frames_ok: Math.round(t * 50), crc_errors: 0, header_errors: 0, lost_frames: 0,
+    fault_imu: 0, fault_inject: 0, fault_dac: 0, frames_ok: Math.round(t * 50), crc_errors: 0, header_errors: 0, lost_frames: 0,
     bytes_skipped: 0, inj_crc: 0, inj_sync: 0, latency_us: 6300, latency_min_us: 6200, latency_max_us: 6500,
     mqtt: 1, mqtt_seq: Math.round(t * 2), rssi: -55
   };
@@ -248,6 +248,7 @@ function show(d) {
     flag(d.tilt_alarm ? 'TILT ALARM' : 'tilt ok', 1, d.tilt_alarm ? 'bad' : 'ok') +
     flag('ACC DISAGREE', d.fault_acc, 'bad') + flag('MAG FAULT', d.fault_mag, 'bad') +
     flag('SHAKE', d.fault_shake, 'warn') + flag('IMU FAULT', d.fault_imu, 'bad') +
+    flag('DAC LOOP-BACK FAULT', d.fault_dac, 'bad') +
     flag('SW12 injection ' + (d.fault_inject ? 'ON' : 'off'), d.fault_inject, 'warn') +
     flag('wheel A ' + (d.enA ? 'enabled' : 'off'), d.enA, 'ok') +
     flag('wheel B ' + (d.enB ? 'enabled' : 'off'), d.enB, 'ok');

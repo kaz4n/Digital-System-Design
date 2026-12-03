@@ -101,5 +101,6 @@ The ESP32 only drives a wheel while its enable bit is set, and stops both wheels
 | 6 | SHAKE: \|a\| outside 0.60 … 1.30 g. Roll/pitch from the gyro only (no accelerometer correction) |
 | 7 | IMU_FAULT: MPU NACK or no IMU sample for 50 ms. Wheels off |
 | 8 | SW12 fault injection active (gyro x bias of +50 °/s inside the FPGA) |
+| 9 | DAC_FAULT: XADC loop-back differs from 0.658 × commanded code by > 250 LSB for 100 ms (analog vs digital cross-check, `DAC/dac_monitor.sv`) |
 
 To add a value: append it to `words` in [top/cubesat_core.sv](../top/cubesat_core.sv) and raise `N_WORDS`. Then update `N_WORDS`/`LEN` and the `Word` enum in the Arduino sketch.

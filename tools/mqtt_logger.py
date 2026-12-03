@@ -20,7 +20,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 FIELDS = ["seq", "mqtt_seq", "timestamp_ms", "roll", "pitch", "yaw", "light", "dac_value", "dac_source",
           "dac_meas", "sun", "tilt_alarm", "cmd_a", "cmd_b", "status", "status2", "frames_ok",
           "crc_errors", "header_errors", "lost_frames", "xadc_rate_hz", "dac_rate_hz", "latency_us",
-          "fault_acc", "fault_mag", "fault_shake", "fault_imu", "fault_inject"]
+          "fault_acc", "fault_mag", "fault_shake", "fault_imu", "fault_inject", "fault_dac"]
 
 
 def main():
