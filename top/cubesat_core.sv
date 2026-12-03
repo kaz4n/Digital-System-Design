@@ -39,7 +39,9 @@ module cubesat_core #(
     parameter int SUN_HI     = 500,    // ECLIPSE -> SUN above this light level
     parameter int SUN_LO     = 250,    // SUN -> ECLIPSE below this (room ~900+, covered ~60)
     parameter int SUN_DWELL  = 100,    // samples (100 ms) to stay in a state before switching
-    parameter int INJ_GYRO   = 6550    // SW12 fault injection: gyro x bias added (131 = 1 deg/s -> 50 deg/s)
+    parameter int INJ_GYRO   = 6550,   // SW12 fault injection: gyro x bias added (131 = 1 deg/s -> 50 deg/s)
+    parameter int K_ACC      = 6,      // complementary filter: accel weight 1/2^K_ACC per sample
+    parameter int K_MAG      = 7       // magnetometer weight 1/2^K_MAG per sample
 ) (
     input  logic        clk, reset,
     input  logic [15:0] sw,
@@ -158,7 +160,7 @@ module cubesat_core #(
 
   logic shake, acc_disagree, mag_fault, imu_fault;
 
-  attitude_filter #(.SAMPLE_HZ(SAMPLE_HZ), .CAL_LOG2(CAL_LOG2)) u_att (
+  attitude_filter #(.SAMPLE_HZ(SAMPLE_HZ), .CAL_LOG2(CAL_LOG2), .K_ACC(K_ACC), .K_MAG(K_MAG)) u_att (
     .clk, .reset, .recal(recal_pulse),
     .sample_valid, .ax(ax_b), .ay(ay_b), .az(az_b), .gx(gx_used), .gy(gy_b), .gz(gz_b),
     .mx(mx_body), .my(my_body), .mz(mz_body), .mpu_ok,
@@ -169,7 +171,8 @@ module cubesat_core #(
     .roll_q7, .pitch_q7, .yaw_q7, .acc_roll_q7, .acc_pitch_q7, .mag_yaw_q7);
 
   // ---- sensor cross-checks (Attitude/fault_monitor.sv)
-  fault_monitor #(.CLK_HZ(CLK_HZ)) u_fault (
+  // fault times stay 0.2 s whatever the sample rate
+  fault_monitor #(.CLK_HZ(CLK_HZ), .N_SET(SAMPLE_HZ / 5), .N_CLR(SAMPLE_HZ / 5)) u_fault (
     .clk, .reset, .sample_valid, .att_valid, .ax(ax_b), .ay(ay_b), .az(az_b), .mx(mx_body), .my(my_body), .mz(mz_body),
     .mpu_ok, .mag_ok, .roll, .pitch, .acc_roll, .acc_pitch,
     .shake, .acc_disagree, .mag_fault, .imu_fault);
@@ -257,8 +260,8 @@ module cubesat_core #(
   // ---------------------------------------------------------------- telemetry
   localparam int N_WORDS   = 31;
   localparam int TELEM_DIV         = CLK_HZ / TELEM_HZ;
-  localparam int TELEM_FALLBACK    = TELEM_DIV * 5 / 4;       // 25 ms at 50 Hz: only used when the IMU is silent
-  localparam int SAMPLES_PER_FRAME = SAMPLE_HZ / TELEM_HZ;    // 4 IMU samples per frame at 200 Hz / 50 Hz
+  localparam int TELEM_FALLBACK    = TELEM_DIV * 5 / 4;       // 1.25 frame periods: only used when the IMU is silent
+  localparam int SAMPLES_PER_FRAME = SAMPLE_HZ / TELEM_HZ;    // 5 IMU samples per frame at 500 Hz / 100 Hz
 
   logic [$clog2(TELEM_FALLBACK)-1:0] telem_cnt;
   logic [$clog2(SAMPLES_PER_FRAME+1)-1:0] att_cnt;

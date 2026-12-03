@@ -1,0 +1,3 @@
+loss test 'loss10k', 210 s, 2026-12-03 17:38:08
+ESP32 (D0 UART, firmware parser): received 10509 of 10509 frames (2394..12902), lost 0 = 0.0000 % | during test: crc_errors +0, header_errors +0, parser lost_frames +0
+Laptop (Nexys USB-UART, Python decoder): received 10502 of 10502 frames (2394..12895), lost 0 = 0.0000 % | crc errors 0

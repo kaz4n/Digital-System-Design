@@ -163,7 +163,7 @@ stat(s, 7.0, 5.25, 2.9, f"+{WNS} ns", "timing slack at 25 MHz, no gated clocks")
 stat(s, 10.05, 5.25, 2.6, f"{NTB}/{NTB}", "self-checking testbenches pass")
 notes(s, "Tarek Alhafez (~40 s): Top row is the analog path: the XADC runs in sequencer mode, a 1 kHz clock enable "
          "gives a sample_valid handshake, a 16-tap running-sum moving average, then the SUN/ECLIPSE hysteresis FSM "
-         "(500 / 250 counts). Bottom row: our I2C controller reads the IMU at 200 Hz, a CORDIC plus complementary "
+         "(500 / 250 counts). Bottom row: our I2C controller reads the IMU at 500 Hz in fast mode, a CORDIC plus complementary "
          "filter gives roll, pitch, yaw in Q16.16, a fault monitor cross-checks the sensors, and the PD controller "
          "makes the wheel commands. Everything is fixed point and documented in the report.")
 
@@ -207,7 +207,7 @@ stat(s, 0.9, 3.35, 3.6, "19 / 19", "injected bad frames rejected on the board (B
 stat(s, 0.9, 4.75, 3.6, f"{MQ_MEAN:.0f} ms" if MQ_MEAN else "2 Hz", "MQTT period" + (f" (max {MQ_MAX:.0f} ms)" if MQ_MAX else " (broker log PENDING)"), GREEN)
 pic(s, os.path.join(EV, "ila", "ila_uart.png"), 4.8, 2.0, w=7.8)
 text(s, 4.8, 4.0, 7.8, 2.6, [
-    [("Frame: ", {"bold": True}), "AA 55 · LEN 62 · 31 words · CRC-8 (poly 0x07), 66 bytes at 50 Hz"],
+    [("Frame: ", {"bold": True}), "AA 55 · LEN 62 · 31 words · CRC-8 (poly 0x07), 66 bytes, 100 Hz at 460800 baud"],
     [("Fault injection: ", {"bold": True}), "BTND corrupts a payload byte, BTNL a sync byte → ESP32 rejects, counts, resyncs on the next AA 55"],
     [("Latency: ", {"bold": True}), (f"median {LAT_MED:.2f} ms, max {LAT_MAX:.2f} ms (target < 10 ms)" if LAT_MED else "JA4 strobe → ESP32 interrupt, PENDING wire")],
 ], size=14)

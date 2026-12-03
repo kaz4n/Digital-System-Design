@@ -18,6 +18,10 @@ import time
 
 import matplotlib
 matplotlib.use("Agg")
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import plotstyle  # noqa: E402
+plotstyle.apply()
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -29,8 +33,8 @@ SRC = ["roll", "light", "wheel A", "triangle"]
 
 def record(port, seconds):
     import serial
-    from telemetry_dump import Decoder
-    s = serial.Serial(port, 115200, timeout=0.1)
+    from telemetry_dump import BAUD, Decoder
+    s = serial.Serial(port, BAUD, timeout=0.1)
     s.reset_input_buffer()
     d, rows, t_end = Decoder(), [], time.time() + seconds
     while time.time() < t_end:

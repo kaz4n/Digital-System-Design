@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decode the FPGA telemetry stream and print it.
 
-Frame: AA 55 LEN <31 x int16 little-endian> CRC8, 50 Hz, 115200 8N1.
+Frame: AA 55 LEN <31 x int16 little-endian> CRC8, 100 Hz, 460800 8N1.
 CRC-8: poly 0x07, init 0, over LEN + payload (tools/crc8.py). See docs/telemetry_frame.md.
 
 Usage:
@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from crc8 import crc8  # noqa: E402
 
 N_WORDS = 31
+BAUD = 460800          # FPGA UART (top_cubesat BAUD)
 LEN = 2 * N_WORDS
 NAMES = ["ax", "ay", "az", "temp", "gx", "gy", "gz", "mx", "my", "mz",
          "light", "roll", "pitch", "yaw", "acc_roll", "acc_pitch", "mag_yaw",
@@ -101,7 +102,7 @@ def main():
         return selftest()
     import serial
     port = next((a for a in sys.argv[1:] if not a.startswith("-")), "/dev/ttyUSB1")
-    ser = serial.Serial(port, 115200, timeout=0.1)
+    ser = serial.Serial(port, BAUD, timeout=0.1)
     d = Decoder()
     t0, n0, last_print = time.time(), 0, 0.0
     raw = "--raw" in sys.argv  # print every frame instead of ~2 per second

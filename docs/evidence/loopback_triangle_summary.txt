@@ -1,5 +1,5 @@
-loopback 'loopback_triangle' (DAC source 3 = triangle): 1002 frames over 19.9 s
+loopback 'loopback_triangle' (DAC source 3 = triangle): 1205 frames over 11.9 s
   RC lag (best alignment): 0 frames = 0 ms (tau = 75 ms expected)
-  fit: dac_meas = 0.6575 * dac + 9.5   (ideal gain 0.825, gain error -20.31 %, offset 9.5 LSB = 2.32 mV)
-  linearity: max |residual| 109.3 LSB (26.68 mV), rms 45.9 LSB, correlation 0.99826
+  fit: dac_meas = 0.6574 * dac + 10.1   (ideal gain 0.825, gain error -20.32 %, offset 10.1 LSB = 2.45 mV)
+  linearity: max |residual| 116.1 LSB (28.34 mV), rms 46.5 LSB, correlation 0.99824
   FPGA-counted rates during the test: DAC 1000/s, XADC 1000/s

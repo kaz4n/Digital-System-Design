@@ -269,5 +269,5 @@ ok    status: mpu_ok = 0                           got     0.000 expected     0.
 ok    status2: IMU_FAULT                           got     1.000 expected     1.000
 ok    policy: wheel B disabled                     got     0.000 expected     0.000
 --------------------------------------------
-PASS: whole system (57 frames ok)
+PASS: whole system (83 frames ok)
 --------------------------------------------

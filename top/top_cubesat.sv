@@ -51,7 +51,12 @@ module top_cubesat #(
   logic [1:0] rst_sync;
   always_ff @(posedge clk) rst_sync <= {rst_sync[0], ~CPU_RESETN};
 
-  cubesat_core #(.CLK_HZ(SYS_HZ), .MAG_TYPE(MAG_TYPE), .MAG_ROT90(1'b1), .MOUNT_VERT(1'b1)) u_core (   // magnetometer is turned 90 deg on our breadboard
+  // Simple performance settings (final pass): I2C fast mode, 500 Hz IMU, 100 Hz telemetry at 460800 baud.
+  // 390 kHz divides 25 MHz exactly (16 clocks per quarter bit). K_ACC/K_MAG one step slower keeps the
+  // complementary-filter time constant close to the 200 Hz design (2^7 / 500 Hz = 0.26 s).
+  cubesat_core #(.CLK_HZ(SYS_HZ), .MAG_TYPE(MAG_TYPE), .MAG_ROT90(1'b1), .MOUNT_VERT(1'b1),
+                 .I2C_HZ(390_000), .SAMPLE_HZ(500), .TELEM_HZ(100), .BAUD(460_800),
+                 .K_ACC(7), .K_MAG(8)) u_core (   // magnetometer is turned 90 deg on our breadboard
     .clk(clk), .reset(rst_sync[1]),
     .sw(SW), .btn_set_target(BTNC), .btn_recal(BTNU), .btn_dac_sel(BTNR), .btn_inj_crc(BTND), .btn_inj_sync(BTNL), .led(LED),
     .rgb({LED17_R, LED17_G, LED17_B, LED16_R, LED16_G, LED16_B}),

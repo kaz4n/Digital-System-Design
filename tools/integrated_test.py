@@ -25,7 +25,7 @@ import numpy as np  # noqa: E402
 import paho.mqtt.client as mqtt  # noqa: E402
 import serial  # noqa: E402
 
-from telemetry_dump import Decoder  # noqa: E402
+from telemetry_dump import BAUD, Decoder  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 EV = os.path.join(ROOT, "docs", "evidence")
@@ -43,7 +43,7 @@ def main():
     fpga, web, mq = [], [], []
 
     def rec_fpga():
-        s = serial.Serial(a.fpga, 115200, timeout=0.1)
+        s = serial.Serial(a.fpga, BAUD, timeout=0.1)
         d = Decoder()
         while time.time() < t_end:
             for f in d.feed(s.read(4096)):

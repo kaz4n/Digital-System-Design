@@ -16,10 +16,14 @@ import time
 
 import matplotlib
 matplotlib.use("Agg")
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import plotstyle  # noqa: E402
+plotstyle.apply()
 import matplotlib.pyplot as plt  # noqa: E402
 import serial  # noqa: E402
 
-from telemetry_dump import Decoder  # noqa: E402
+from telemetry_dump import BAUD, Decoder  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 EV = os.path.join(ROOT, "docs", "evidence")
@@ -34,7 +38,7 @@ def main():
     fr, es, stop = [], [], threading.Event()
 
     def fpga():
-        s = serial.Serial(a.fpga, 115200, timeout=0.1)
+        s = serial.Serial(a.fpga, BAUD, timeout=0.1)
         d, t_end = Decoder(), time.time() + a.seconds
         while time.time() < t_end:
             for f in d.feed(s.read(4096)):

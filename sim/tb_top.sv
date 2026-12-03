@@ -179,14 +179,14 @@ module tb_top;
     $display("--- 5. SW12: inject a gyro bias -> fused roll disagrees with the accelerometer");
     check("no fault flags before injection", $itor(w[28][7:4]), 0, 0);
     sw[12] = 1;
-    wait_frames(12);
+    wait_frames(25);
     check("status2: injection active", $itor(w[28][8]), 1, 0);
     check("status2: ACC_DISAGREE flagged", $itor(w[28][4]), 1, 0);
     check("fused roll pulled away from acc roll (> 10 deg)", (q7(w[11]) - q7(w[14]) > 10.0) ? 1 : 0, 1, 0);
     check("policy: wheel B disabled", $itor(w[21][4]), 0, 0);
     check("policy: wheel B command 0", $itor(w[20]), 0, 0);
     sw[12] = 0;
-    wait_frames(12);
+    wait_frames(25);
     check("flag clears after the fault is removed", $itor(w[28][4]), 0, 0);
     check("wheel B enabled again", $itor(w[21][4]), 1, 0);
 

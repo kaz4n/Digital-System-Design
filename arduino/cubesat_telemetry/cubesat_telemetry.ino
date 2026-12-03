@@ -65,7 +65,7 @@ const char *AP_SSID   = "CubeSat-FPGA";
 const char *AP_PASS   = "cubesat123";    // at least 8 characters
 const char *TOPIC     = "ccen408/cubesat/telemetry";
 const char *TOPIC_ST  = "ccen408/cubesat/status";
-const uint32_t FPGA_BAUD = 115200;
+const uint32_t FPGA_BAUD = 460800;     // FPGA UART: 66-byte frame in 1.43 ms
 const uint32_t MQTT_PERIOD_MS = 500;     // 2 Hz (brief: at least 1 Hz)
 const int PIN_STROBE = D2;
 const int PIN_DEBUG  = D3;               // high ~1 ms after each good frame (scope: JA4 -> D3 = latency)
@@ -234,10 +234,30 @@ void uartTask(void *) {
 }
 
 // ---------------------------------------------------------------- slow scope (A0, 1 kHz)
+// Burst mode (Serial 'B'): 10 000 samples of A0 at 10 kS/s into RAM, then dumped as
+//   S,<period_us>,<n>  followed by one millivolt value per line, then E
+// (sampling first and printing afterwards keeps the 100 us spacing exact).
+volatile bool burstReq = false;
+const int BURST_N = 10000, BURST_US = 100;
+uint16_t burstBuf[BURST_N];
+
 void scopeTask(void *) {
   TickType_t next = xTaskGetTickCount();
   for (;;) {
     vTaskDelayUntil(&next, 1);                      // 1 ms tick -> 1 kHz
+    if (burstReq) {
+      burstReq = false;
+      int64_t t0 = esp_timer_get_time();
+      for (int i = 0; i < BURST_N; i++) {
+        while (esp_timer_get_time() - t0 < (int64_t)i * BURST_US) { }
+        burstBuf[i] = analogReadMilliVolts(PIN_SCOPE);
+      }
+      int64_t dt = esp_timer_get_time() - t0;
+      Serial.printf("S,%lld,%d\n", dt / BURST_N, BURST_N);
+      for (int i = 0; i < BURST_N; i++) Serial.printf("%u\n", burstBuf[i]);
+      Serial.println("E");
+      next = xTaskGetTickCount();
+    }
     if (!scopeOn) continue;
     uint32_t mv = analogReadMilliVolts(PIN_SCOPE);  // calibrated by the ESP32 core
     Serial.printf("A,%lu,%lu\n", (unsigned long)micros(), (unsigned long)mv);
@@ -412,6 +432,7 @@ void loop() {
     char c = Serial.read();
     if (c == 'L' || c == 'l') frameLog = !frameLog;
     if (c == 'A' || c == 'a') scopeOn = !scopeOn;
+    if (c == 'B' || c == 'b') burstReq = true;
     if (c == 'M' || c == 'm') { Serial.println("motor self-test: A fwd, A back, B fwd, B back, 1.5 s each at 60 %"); motorTestStart = millis() | 1; }
   }
 

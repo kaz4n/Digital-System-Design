@@ -10,6 +10,10 @@ import os
 
 import matplotlib
 matplotlib.use("Agg")
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import plotstyle  # noqa: E402
+plotstyle.apply()
 import matplotlib.pyplot as plt  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

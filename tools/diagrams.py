@@ -91,7 +91,7 @@ def architecture():
     d.box(0.2, 1.35, 1.65, 0.75, "RC filter + LED", "PWM → 0…0.66 V node", "ext", fs=8.2)
     # FPGA frame
     d.frame(2.45, 0.75, 6.65, 5.45, "Nexys A7-100T FPGA  ·  one 25 MHz clock, clock enables only", BLUE)
-    d.box(2.6, 4.6, 1.85, 0.8, "I²C controller", "sensor_reader, 200 Hz\nNACK → *_ok = 0", "ours")
+    d.box(2.6, 4.6, 1.85, 0.8, "I²C controller", "sensor_reader, 500 Hz\n390 kHz, NACK → fault", "ours")
     d.box(4.75, 4.6, 1.95, 0.8, "Attitude filter", "CORDIC + complementary\nQ16.16 → Q9.7", "ours")
     d.box(7.0, 4.6, 1.85, 0.8, "PD controller", "cmd_a (yaw), cmd_b (roll)\nsat. ±4095", "ours")
     d.box(2.6, 2.7, 1.85, 0.8, "XADC sequencer", "VAUX3 + VAUX10\n1 kHz sample_valid", "ours")
@@ -99,7 +99,7 @@ def architecture():
     d.box(7.0, 3.65, 1.85, 0.62, "Fault monitor", "5 flags → wheels off", "ours")
     d.box(2.6, 1.0, 1.85, 0.95, "DAC", "source mux (BTNR)\nPWM 6.1 kHz (JB1)", "ours")
     d.box(4.75, 1.0, 1.95, 0.95, "Pmod DA2 driver", "SPI 6.25 MHz on JC\n(verified, no Pmod)", "opt")
-    d.box(7.0, 1.75, 1.85, 1.05, "Telemetry framer", "66 B, 50 Hz, CRC-8\nBTND/BTNL inject\nUART 115200", "ours")
+    d.box(7.0, 1.75, 1.85, 1.05, "Telemetry framer", "66 B, 100 Hz, CRC-8\nBTND/BTNL inject\nUART 460800", "ours")
     # ESP32 frame
     d.frame(9.45, 0.75, 2.45, 5.45, "Nano ESP32", "#2E7D32")
     d.box(9.7, 4.55, 2.05, 0.9, "UART task", "parser, CRC-8, re-sync,\ncounters, latency IRQ", "ours")
@@ -151,9 +151,9 @@ def pipeline():
     a = [("XADC sequencer", "VAUX3 + VAUX10\n18.6 k conv/s/ch"), ("1 kHz clock enable", "sample_valid\n(1-clock pulse)"),
          ("Moving average", "16 taps, running sum\nUQ12.0, no overflow"), ("SUN / ECLIPSE", "hysteresis 500 / 250\n100 ms dwell"),
          ("DAC source", "roll / light / wheel /\ntriangle, sat. 0…4095"), ("PWM DAC", "6.1 kHz, 1 kHz updates\n+ DA2 SPI 6.25 MHz")]
-    b = [("I²C reader", "200 Hz burst read\nNACK → fault"), ("CORDIC + filter", "complementary\nQ16.16 → Q9.7"),
+    b = [("I²C reader", "500 Hz burst read\n390 kHz fast mode"), ("CORDIC + filter", "complementary\nQ16.16 → Q9.7"),
          ("Fault monitor", "accel/gyro/mag +\nDAC loop-back"), ("PD control", "Kp·e − Kd·ω\nsat. ±4095"),
-         ("Framer + CRC-8", "66 B per frame\nevery 4th IMU sample"), ("UART 115200", "5.73 ms per frame\n→ ESP32")]
+         ("Framer + CRC-8", "66 B, 100 Hz\nevery 5th IMU sample"), ("UART 460800", "1.43 ms per frame\n→ ESP32")]
     for row, y in ((a, 2.3), (b, 0.43)):
         for i, (t, s) in enumerate(row):
             x = 0.35 + i * 2.15
@@ -202,7 +202,7 @@ def wiring():
     d.arrow([(3.1, ys["JB1"]), (3.75, ys["JB1"]), (3.75, 3.4), (4.15, 3.4)], "JB1", (3.8, 3.75), lha="left")
     d.arrow([(4.15, 2.45), (3.1, ys["XA2"])], "VAUX10", (3.55, 2.65))
     d.arrow([(3.1, ys["JB2"]), (3.35, ys["JB2"]), (3.35, 1.77), (4.15, 1.77)])
-    d.arrow([(3.1, ys["JA1"]), (3.4, ys["JA1"]), (3.4, 6.82), (8.0, 6.82), (8.0, 6.0), (8.3, 6.0)], "JA1 → D0  (UART 115200)", (5.65, 6.86))
+    d.arrow([(3.1, ys["JA1"]), (3.4, ys["JA1"]), (3.4, 6.82), (8.0, 6.82), (8.0, 6.0), (8.3, 6.0)], "JA1 → D0  (UART 460800)", (5.65, 6.86))
     d.arrow([(3.1, ys["JA4"]), (3.25, ys["JA4"]), (3.25, 4.5), (7.85, 4.5), (7.85, 5.62), (8.3, 5.62)], "JA4 → D2  (latency strobe)", (5.65, 4.54))
     d.arrow([(7.15, 2.45), (7.95, 2.45), (7.95, 4.86), (8.3, 4.86)], "N → A0", (7.55, 2.49))
     d.arrow([(9.55, 3.2), (9.55, 2.6)], "4 PWM", (9.62, 2.86), lha="left")

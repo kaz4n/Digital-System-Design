@@ -3,7 +3,7 @@
 
 latency_us = time from the FPGA latching a frame's data (JA4 strobe, ESP32
 interrupt on D2) to the ESP32 having received and CRC-checked that frame.
-Expected: 66 bytes x 10 bits / 115200 baud = 5.73 ms on the wire + ESP32
+Expected: 66 bytes x 10 bits / 460800 baud = 1.43 ms on the wire + ESP32
 UART FIFO timeout and task scheduling (<= ~1-2 ms).
 
 Usage: python3 tools/latency_report.py docs/evidence/latency_esp32.csv
@@ -13,6 +13,10 @@ import sys
 
 import matplotlib
 matplotlib.use("Agg")
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import plotstyle  # noqa: E402
+plotstyle.apply()
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -20,7 +24,7 @@ path = sys.argv[1] if len(sys.argv) > 1 else "docs/evidence/latency_esp32.csv"
 arr = np.genfromtxt(path, delimiter=",", names=True)
 lat = arr["latency_us"]
 lat = lat[lat > 0] / 1000.0
-wire = 66 * 10 / 115200 * 1000
+wire = 66 * 10 / 460800 * 1000   # 460800 baud since the final pass
 p = np.percentile(lat, [50, 99])
 txt = (f"latency from {os.path.basename(path)}: {len(lat)} frames\n"
        f"  min {lat.min():.2f} ms, mean {lat.mean():.2f} ms, median {p[0]:.2f} ms, 99th {p[1]:.2f} ms, "

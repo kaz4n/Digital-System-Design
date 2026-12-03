@@ -18,7 +18,7 @@ import time
 
 import serial
 
-from telemetry_dump import Decoder
+from telemetry_dump import BAUD, Decoder
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 EVID = os.path.join(ROOT, "docs", "evidence")
@@ -65,7 +65,7 @@ def esp_reader(port, seconds, rows, stop):
 
 
 def fpga_reader(port, seconds, rows, dec, stop):
-    s = serial.Serial(port, 115200, timeout=0.1)
+    s = serial.Serial(port, BAUD, timeout=0.1)
     s.reset_input_buffer()
     t_end = time.time() + seconds
     while time.time() < t_end and not stop.is_set():
