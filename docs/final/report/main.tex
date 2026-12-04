@@ -468,9 +468,9 @@ This report & \texttt{python3 tools/make\_latex\_numbers.py}; \texttt{tectonic d
 \begin{table}[H]\centering\small
 \begin{tabularx}{\linewidth}{@{}lLL@{}}\toprule
 Member & Work & Evidence presented\\\midrule
-Tarek Alhafez & I\textsuperscript{2}C controller, sensor reader, XADC path, moving average, scaling, ILA & tb\_sensor\_reader, tb\_xadc, ILA captures\\
-Abdulaziz Alameri & filter and CORDIC, fault monitor, FSMs, PD controller, DAC, reaction wheels & tb\_attitude, tb\_fault, tb\_fsm, tb\_dac, wheel tests\\
-Yousef Alawadi & UART, framer and CRC-8, ESP32 firmware, MQTT, dashboard, robustness and latency tests & tb\_framer, tb\_top, injector, loss and latency tests\\\bottomrule
+Tarek Alhafez & Project concept, system integration and all calculations. Developed the FSMs, attitude estimation, wheel control, DAC, telemetry processing, ESP32 firmware and dashboard. Responsible for the remaining project work. & FSM and controller tests, integration test and live dashboard\\
+Abdulaziz Alameri & Implemented the FPGA-to-ESP32 UART link and the I\textsuperscript{2}C interface connecting the digital sensors to the FPGA. & I\textsuperscript{2}C sensor-read and UART captures\\
+Yousef Alawadi & Designed the 3D CubeSat body, wired the motors and worked on the LDR light-sensing subsystem. & CubeSat assembly, motor wiring and LDR cover/uncover demonstration\\\bottomrule
 \end{tabularx}\end{table}
 All three reviewed the integration and this report.
 

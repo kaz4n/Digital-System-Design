@@ -1,6 +1,5 @@
 #!/bin/bash
-# Quick synthesis sanity check with Yosys (no Vivado needed): maps the whole
-# design to Artix-7 cells and prints the resource usage.
+# quick synthesis check with Yosys (no Vivado needed), map the whole design to Artix-7 cells and print resource usage
 #   bash sim/synth_check.sh
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

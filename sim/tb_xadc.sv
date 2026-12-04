@@ -1,24 +1,16 @@
 `timescale 1ns/1ps
-// ============================================================================
-// Testbench for light_sensor (XADC sample path + moving average).
-// The analog input is modelled as 12-bit code streams, as the brief asks:
-// an XADC model emits a conversion every 50 clocks, alternating VAUX3 (light,
-// value = `ana`) and VAUX10 (loopback, constant 1234).
-//
-// After every sample_valid the stimulus moves `ana` to the next value of the
-// stream, so the next sample must contain exactly that value.
-// Checks for each stream (step, sine, ramp, noisy):
-//   - light_raw equals the value that was applied           (raw path)
-//   - light equals floor(sum of the last 16 raw / 16)       (bit-exact model)
-//   - dac_meas = 1234 (channel separation)
-// Plus: sample_valid is a 1-clock pulse every CLK_HZ / SAMPLE_HZ clocks,
-// 1000 per simulated second; step settles in exactly 16 samples; noise
-// variance drops by > 8x.
-// ============================================================================
+// testbench for light_sensor (XADC sample path + moving average)
+// analog input is modeled as 12 bit code streams like the brief ask: an XADC model give a conversion every 50 clocks,
+// alternate VAUX3 (light, value = `ana`) and VAUX10 (loopback, constant 1234)
+// after every sample_valid the stimulus move `ana` to next value of the stream, so next sample must have exactly that value
+// checks for each stream (step, sine, ramp, noisy): light_raw = the applied value (raw path),
+// light = floor(sum of last 16 raw / 16) (bit exact model), dac_meas = 1234 (channels not mixed)
+// plus: sample_valid is 1 clock pulse every CLK_HZ/SAMPLE_HZ clocks (1000 per simulated second),
+// step settle in exactly 16 samples, noise variance drop by more than 8x
 module tb_xadc;
   localparam int CLK_HZ = 1_000_000, SAMPLE_HZ = 1000, DIV = CLK_HZ / SAMPLE_HZ;
   logic clk = 0, reset = 1;
-  always #500 clk = ~clk;                 // 1 MHz keeps the simulation short
+  always #500 clk = ~clk;                 // 1 MHz so simulation is short
 
   logic        conv_valid = 0, sample_valid, light_conv;
   logic [4:0]  conv_chan = 0;
@@ -29,7 +21,7 @@ module tb_xadc;
     .clk, .reset, .conv_valid, .conv_chan, .conv_code,
     .sample_valid, .light_raw, .light, .dac_meas, .light_conv);
 
-  // ---------------------------------------------------------------- XADC model
+  // XADC model
   int div = 0; bit which = 0;
   always @(posedge clk) begin
     conv_valid <= 0;
@@ -41,7 +33,7 @@ module tb_xadc;
     end
   end
 
-  // ---------------------------------------------------------------- reference model + checks
+  // reference model + checks
   int errors = 0, n_samples = 0;
   logic [11:0] hist [16];
   logic [11:0] expected_raw = 0;
@@ -58,7 +50,7 @@ module tb_xadc;
     if (light_raw !== expected_raw) begin
       $display("ERROR sample %0d: light_raw %0d, expected %0d", n_samples, light_raw, expected_raw); errors++;
     end
-    // bit-exact moving average model
+    // bit exact moving average model
     for (int i = 15; i > 0; i--) hist[i] = hist[i-1];
     hist[0] = light_raw;
     sum = 0; for (int i = 0; i < 16; i++) sum += hist[i];
@@ -72,14 +64,14 @@ module tb_xadc;
     @(posedge clk); if (sample_valid) begin $display("ERROR sample_valid longer than 1 clock"); errors++; end
   end
 
-  // apply a new analog value right after a sample: it must show up in the next one
+  // apply new analog value right after a sample, it must show in the next one
   task automatic apply(input logic [11:0] v);
     @(posedge clk iff sample_valid);
-    #1;                                   // after the checker has looked at this sample
+    #1;                                   // after checker looked at this sample
     ana = v; expected_raw = v;
   endtask
 
-  // ---------------------------------------------------------------- stimulus
+  // stimulus
   initial begin
     int first, settle;
     real mean_in, var_in, mean_out, var_out;
@@ -92,7 +84,7 @@ module tb_xadc;
     $display("--- step 0 -> 3000");
     repeat (20) apply(0);
     apply(3000);
-    settle = 0;                      // samples that already see the step but are not settled yet
+    settle = 0;                      // samples that see the step already but not settled yet
     repeat (20) begin
       apply(3000);
       if (light_raw == 3000 && light != 3000) settle++;

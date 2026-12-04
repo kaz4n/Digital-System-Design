@@ -1,23 +1,18 @@
-// ============================================================================
-// uart_transmitter: baud generator + uart_tx in one block (8N1, LSB first).
-//
-// Handshake: a byte is taken on the clock edge where (valid && ready) == 1.
-// The sender must hold `data` and `valid` until that edge.
-// ============================================================================
+// baud generator + uart_tx in one block (8N1, LSB first)
+// byte is taken when valid && ready, sender must hold data and valid until then
 module uart_transmitter #(
     parameter int CLK_HZ = 100_000_000,
     parameter int BAUD   = 115_200
 ) (
-    input  logic       clk, reset,   // reset is active-high
+    input  logic       clk, reset,   // reset active high
     input  logic [7:0] data,
     input  logic       valid,
     output logic       ready,
-    output logic       tx            // serial line, idles high
+    output logic       tx            // serial line, idle high
 );
     logic baud;
 
-    // Restart the baud counter exactly when a byte is accepted, so the start
-    // bit lasts one full bit period.
+    // restart baud counter when the byte is accepted, so the start bit is a full bit period
     uart_baud_gen #(.clock_rate(CLK_HZ), .baud_rate(BAUD)) u_baud (
         .clk    (clk),
         .reset  (reset),

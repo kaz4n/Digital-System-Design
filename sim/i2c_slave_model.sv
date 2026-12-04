@@ -1,16 +1,12 @@
-// ============================================================================
-// i2c_slave_model: SIMULATION ONLY model of a simple I2C register device
-// (behaves like the MPU6050 / QMC5883L / HMC5883L register interface):
-//   write: START addr+W reg data data ... STOP      (register pointer auto-increments)
-//   read : START addr+W reg  START addr+R data... STOP
-// The testbench fills / checks `regs` directly.
-// ============================================================================
+// simulation only model of a simple I2C register device (like MPU6050 / QMC5883L / HMC5883L)
+// write: START addr+W reg data data ... STOP (register pointer go up by itself)
+// read: START addr+W reg START addr+R data ... STOP. testbench fill and check `regs` directly
 module i2c_slave_model #(
     parameter logic [6:0] ADDR = 7'h68
 ) (
     input  logic scl,
     input  logic sda,
-    output logic sda_low       // 1 = this device pulls SDA low
+    output logic sda_low       // 1 = this device pull SDA low
 );
   logic [7:0] regs [256];
   logic [7:0] ptr;
@@ -31,12 +27,12 @@ module i2c_slave_model #(
     ptr = 8'h00;
   end
 
-  // START: SDA falls while SCL is high
+  // START: SDA fall while SCL high
   always @(negedge sda) if (scl === 1'b1) begin
     mode = M_ADDR; bitcnt = 0; sampled = 0; sda_low = 1'b0;
   end
 
-  // STOP: SDA rises while SCL is high
+  // STOP: SDA rise while SCL high
   always @(posedge sda) if (scl === 1'b1) begin
     mode = M_IDLE; sda_low = 1'b0;
   end
@@ -58,7 +54,7 @@ module i2c_slave_model #(
       bitcnt++;
       sda_low = (mode == M_SEND) ? ~tx[7 - bitcnt] : 1'b0;
     end else if (bitcnt == 7) begin
-      // whole byte done -> ACK bit
+      // byte done -> ACK bit
       bitcnt = 8;
       acked  = 1;
       case (mode)

@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-// Testbench for cordic_atan2: compares against the real atan2 / sqrt.
+// testbench for cordic_atan2, compare with real atan2 / sqrt
 module tb_cordic;
   logic clk = 0, reset = 1;
   always #5 clk = ~clk;
@@ -18,7 +18,7 @@ module tb_cordic;
   task automatic run_one(input int xi, input int yi);
     real exp_a, got_a, exp_m, got_m, ea, em;
     @(negedge clk);
-    x_in = xi <<< 12;           // same scaling the attitude filter uses
+    x_in = xi <<< 12;           // same scaling like attitude filter
     y_in = yi <<< 12;
     start = 1;
     @(negedge clk);
@@ -29,7 +29,7 @@ module tb_cordic;
     exp_m = K * $sqrt($itor(xi) * $itor(xi) + $itor(yi) * $itor(yi)) * 4096.0;
     got_m = $itor(mag);
     ea = got_a - exp_a; if (ea < 0) ea = -ea;
-    if (ea > 359.0) ea = 360.0 - ea;              // +180 and -180 are the same angle
+    if (ea > 359.0) ea = 360.0 - ea;              // +180 and -180 same angle
     em = (exp_m > 0) ? (got_m - exp_m) / exp_m : 0; if (em < 0) em = -em;
     if (ea > worst_angle) worst_angle = ea;
     if (em > worst_mag)   worst_mag   = em;
@@ -43,7 +43,7 @@ module tb_cordic;
   initial begin
     repeat (5) @(posedge clk);
     reset = 0;
-    // corner cases: the four axes, the diagonals, tiny and full-scale values
+    // corner cases: 4 axes, diagonals, tiny and full scale values
     run_one( 16384, 0);      run_one(0, 16384);     run_one(-16384, 0);   run_one(0, -16384);
     run_one( 1000, 1000);    run_one(-1000, 1000);  run_one(-1000, -1000); run_one(1000, -1000);
     run_one(-16384, 1);      run_one(-16384, -1);   run_one(3, 4);         run_one(32767, -32768);

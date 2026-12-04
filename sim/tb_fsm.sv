@@ -1,22 +1,16 @@
 `timescale 1ns/1ps
-// ============================================================================
-// Testbench for hysteresis_fsm (sun/eclipse + tilt alarm) and the
-// moving_average -> hysteresis chain used on the XADC light path.
-//
-//   1. step up / step down           -> exactly 1 transition each, right sample
-//   2. noise around T_HI and T_LO     -> exactly 1 transition (no chatter);
-//                                        a plain single-threshold comparator
-//                                        on the same data chatters (counted)
-//   3. slow ramp up and down          -> 2 transitions, at 501 and 249
-//   4. dwell time                     -> no switch back before DWELL samples
-//   5. tilt alarm (Q9.7 deg)          -> ALARM above 20 deg, OK below 15 deg
-//   6. noisy ramp through moving_average + FSM -> exactly 2 transitions
-// ============================================================================
+// testbench for hysteresis_fsm (sun/eclipse + tilt alarm) and the moving_average -> hysteresis chain on the XADC light path
+// 1. step up / step down -> exactly 1 transition each, at the right sample
+// 2. noise around T_HI and T_LO -> exactly 1 transition (no chatter), a simple single threshold comparator on same data chatter (we count it)
+// 3. slow ramp up and down -> 2 transitions, at 501 and 249
+// 4. dwell time -> no switch back before DWELL samples
+// 5. tilt alarm (Q9.7 deg) -> ALARM above 20 deg, OK below 15 deg
+// 6. noisy ramp through moving_average + FSM -> exactly 2 transitions
 module tb_fsm;
   logic clk = 0, reset = 1;
   always #5 clk = ~clk;
 
-  // sun/eclipse instance (thresholds as in cubesat_core) and a dwell instance
+  // sun/eclipse instance (thresholds same as cubesat_core) and a dwell instance
   logic        v = 0, st, ch, st_d, ch_d;
   logic [11:0] val = 0;
   hysteresis_fsm #(.W(12), .T_HI(500), .T_LO(250), .DWELL(0)) dut   (.clk, .reset, .in_valid(v), .value(val), .state(st),   .changed(ch));
@@ -36,7 +30,7 @@ module tb_fsm;
   int n_ch = 0, n_ch_c = 0, errors = 0;
   always @(posedge clk) begin if (ch) n_ch++; if (cch) n_ch_c++; end
 
-  // naive comparator (no hysteresis) for comparison
+  // simple comparator (no hysteresis) to compare
   logic naive = 0; int n_naive = 0;
   always @(posedge clk) if (v) begin
     if ((val > 500) != naive) begin naive <= (val > 500); n_naive++; end
@@ -45,7 +39,7 @@ module tb_fsm;
   task automatic sample(input int x);
     @(negedge clk); val = 12'(x); v = 1; @(negedge clk); v = 0;
   endtask
-  task automatic settle();                 // let pulses be counted before reading counters
+  task automatic settle();                 // wait so pulses are counted before we read counters
     repeat (3) @(posedge clk); #1;
   endtask
   task automatic expect_eq(input string what, input int got, input int exp);

@@ -1,23 +1,9 @@
-// ============================================================================
-// light_sensor: turns the XADC conversion stream into clean, fixed-rate samples.
-//
-//   xadc_reader --(conv_valid, chan, code)--> light_sensor
-//
-// 1. Keeps the latest conversion of each channel (VAUX3 = light, VAUX10 = DAC
-//    loopback). The XADC converts much faster (tens of kHz per channel) than
-//    the control loop needs.
-// 2. A clock enable at SAMPLE_HZ (1 kHz, no gated clock) takes one sample of
-//    each: this is the system sampling rate (>= 500 Hz required).
-// 3. Light goes through a 16-sample moving average (Filter/moving_average.sv,
-//    16 ms window at 1 kHz).
-// 4. sample_valid: 1-clock pulse; at that clock light_raw, light and dac_meas
-//    are all new and stay stable until the next pulse.
-//
-// Scaling (unipolar XADC, 12 bit): V = code / 4096 * 1.0 V  (1 LSB = 244 uV).
-//   light_raw : UQ12.0, last VAUX3 code
-//   light     : UQ12.0, moving average of light_raw
-//   dac_meas  : UQ12.0, last VAUX10 code (RC node of the PWM DAC)
-// ============================================================================
+// make the xadc conversion stream into clean samples with fixed rate
+// keep the last conversion of each channel (VAUX3 = light, VAUX10 = DAC loopback), xadc is much faster than we need
+// a clock enable at SAMPLE_HZ (1 kHz, no gated clock) take one sample of each = system sample rate (need >= 500 Hz)
+// light go in 16 sample moving average (16 ms at 1 kHz)
+// sample_valid = pulse, at this clock light_raw, light and dac_meas are all new
+// scaling (unipolar 12 bit): V = code/4096 * 1.0 V, 1 LSB = 244 uV. all values UQ12.0
 module light_sensor #(
     parameter int CLK_HZ    = 25_000_000,
     parameter int SAMPLE_HZ = 1000,
@@ -28,10 +14,10 @@ module light_sensor #(
     input  logic [4:0]  conv_chan,
     input  logic [11:0] conv_code,
     output logic        sample_valid,
-    output logic [11:0] light_raw,        // unfiltered sample
+    output logic [11:0] light_raw,        // no filter
     output logic [11:0] light,            // moving average
     output logic [11:0] dac_meas,         // loopback channel
-    output logic        light_conv        // 1-clock pulse per VAUX3 conversion (rate counter)
+    output logic        light_conv        // pulse per VAUX3 conversion, for rate counter
 );
   localparam logic [4:0] CH_LIGHT = 5'd19;   // VAUX3
   localparam logic [4:0] CH_LOOP  = 5'd26;   // VAUX10
@@ -55,7 +41,7 @@ module light_sensor #(
   end
   assign light_conv = conv_valid && conv_chan == CH_LIGHT;
 
-  // tick -> (1 clock) light_raw valid -> moving average -> (1 clock) sample_valid
+  // tick -> (1 clk) light_raw valid -> moving average -> (1 clk) sample_valid
   logic raw_valid;
   always_ff @(posedge clk) raw_valid <= reset ? 1'b0 : tick;
 

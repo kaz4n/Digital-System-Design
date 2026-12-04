@@ -1,7 +1,7 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 -------------------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version     : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
-| Date             : Fri Dec  4 10:37:37 2026
+| Date             : Fri Dec  4 11:16:02 2026
 | Host             : kaz4n-ThinkPad-X1-Carbon-Gen-9 running 64-bit Ubuntu 22.04.5 LTS
 | Command          : report_power -file top_cubesat_power_routed.rpt -pb top_cubesat_power_summary_routed.pb -rpx top_cubesat_power_routed.rpx
 | Design           : top_cubesat

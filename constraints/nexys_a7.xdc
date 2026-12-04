@@ -1,8 +1,5 @@
-## ============================================================================
-## Nexys A7 (-100T / -50T) constraints for top_cubesat.
-## Pin numbers from the Digilent Nexys-A7 master XDC.
-## (Step 1 link test uses nexys_a7_step1.xdc instead.)
-## ============================================================================
+## Nexys A7 constraints for top_cubesat, pin numbers from Digilent Nexys-A7 master XDC
+## (step 1 link test use nexys_a7_step1.xdc)
 
 ## 100 MHz clock
 set_property -dict { PACKAGE_PIN E3  IOSTANDARD LVCMOS33 } [get_ports { CLK100MHZ }];
@@ -28,7 +25,7 @@ set_property -dict { PACKAGE_PIN N16 IOSTANDARD LVCMOS33 } [get_ports { LED17_R 
 set_property -dict { PACKAGE_PIN R11 IOSTANDARD LVCMOS33 } [get_ports { LED17_G }];
 set_property -dict { PACKAGE_PIN G14 IOSTANDARD LVCMOS33 } [get_ports { LED17_B }];
 
-## Switches (SW8 and SW9 are in a 1.8 V bank on the Nexys A7)
+## Switches (SW8 and SW9 are in 1.8 V bank on Nexys A7)
 set_property -dict { PACKAGE_PIN J15 IOSTANDARD LVCMOS33 } [get_ports { SW[0] }];
 set_property -dict { PACKAGE_PIN L16 IOSTANDARD LVCMOS33 } [get_ports { SW[1] }];
 set_property -dict { PACKAGE_PIN M13 IOSTANDARD LVCMOS33 } [get_ports { SW[2] }];
@@ -90,7 +87,7 @@ set_property -dict { PACKAGE_PIN C17 IOSTANDARD LVCMOS33 } [get_ports { ja_uart_
 set_property -dict { PACKAGE_PIN D18 IOSTANDARD LVCMOS33 PULLUP TRUE } [get_ports { ja_i2c_sda }];   # JA2
 set_property -dict { PACKAGE_PIN E18 IOSTANDARD LVCMOS33 PULLUP TRUE } [get_ports { ja_i2c_scl }];   # JA3
 set_property -dict { PACKAGE_PIN G17 IOSTANDARD LVCMOS33 } [get_ports { ja_lat_strobe }];   # JA4 -> ESP32 D2
-## (the internal pull-ups are weak; the sensor breakout boards' 4.7k-10k pull-ups do the real work)
+## (internal pull-ups are weak, the 4.7k-10k pull-ups on the sensor boards do the real work)
 
 
 ## JXADC: LDR on analog input VAUX3
@@ -111,5 +108,5 @@ set_property -dict { PACKAGE_PIN F6  IOSTANDARD LVCMOS33 } [get_ports { jc_da2_d
 set_property -dict { PACKAGE_PIN J2  IOSTANDARD LVCMOS33 } [get_ports { jc_da2_dinb }];     # JC3
 set_property -dict { PACKAGE_PIN G6  IOSTANDARD LVCMOS33 } [get_ports { jc_da2_sclk }];     # JC4
 
-## Slow outputs: no timing requirement relative to the clock
+## slow outputs, no timing needed relative to the clock
 set_false_path -to [get_ports { jb_dac_pwm jb_dac_led jc_da2_* ja_lat_strobe LED16_* LED17_* }]

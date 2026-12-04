@@ -1,30 +1,16 @@
-// ============================================================================
-// cubesat_core: everything that runs on the FPGA, without the I/O pins.
-// (top_cubesat.sv only adds the open-drain I2C pins; this split lets the
-//  testbench simulate the whole design with I2C device models.)
-//
-//   sensor_reader ──► attitude_filter ──► attitude_controller (cmd_a, cmd_b)
-//        │ (I2C)            │                       │
-//   light_sensor (XADC)     │                       │
-//        └──────────────────┴───────────────────────┴──► telemetry_framer
-//                                     ──► uart_transmitter ──► ESP32
-// The motors are wired to the ESP32: it reads cmd_a / cmd_b (words 19/20) and
-// the enable bits from each telemetry frame and drives the H-bridge.
-//
-// Board controls:
-//   SW[0]    enable wheel A (pitch)        SW[2]  invert wheel A direction
-//   SW[1]    enable wheel B (roll)         SW[3]  invert wheel B direction
-// The wheels level the cube: wheel A pushes pitch and wheel B pushes roll back to the
-// reference attitude (the cube is flat on the table when calibration ends). Yaw is free.
-//   SW[7:4]  Kp select (Kp = SW*16 per deg)
-//   SW[11:8] Kd select (Kd = SW*4 per deg/s)
-//   SW[15:13] what the 7-segment display shows (see Display/seven_seg_display.sv)
-//   BTNC     reference = current orientation (use it with the cube flat)
-//   BTNU     recalibrate the gyro (keep the cube still for ~1.3 s)
-// The target is also set automatically when calibration finishes.
-//
-// Telemetry frame: 23 words, see docs/telemetry_frame.md
-// ============================================================================
+// everything that run on the FPGA without the io pins (top_cubesat only add the open drain I2C pins,
+// like this the testbench can simulate the whole design with I2C device models)
+// flow: sensor_reader -> attitude_filter -> attitude_controller (cmd_a, cmd_b), light_sensor (XADC),
+// all go to telemetry_framer -> uart_transmitter -> ESP32
+// motors are wired to the ESP32, it read cmd_a/cmd_b (words 19/20) and the enable bits from the frame
+// board controls:
+// SW0 enable wheel A (pitch), SW1 enable wheel B (roll), SW2/SW3 invert wheel A/B
+// the wheels level the cube: A push pitch and B push roll back to the reference (cube flat when calibration finish), yaw is free
+// SW[7:4] Kp select (Kp = SW*16 per deg), SW[11:8] Kd select (Kd = SW*4 per deg/s)
+// SW[15:13] what the 7-seg show (see seven_seg_display.sv)
+// BTNC reference = current orientation (use it with the cube flat), BTNU recalibrate gyro (keep cube still 1.3 s)
+// reference is also set when calibration finish
+// telemetry frame: 23 words, see docs/telemetry_frame.md
 module cubesat_core #(
     parameter int CLK_HZ     = 100_000_000,
     parameter int BAUD       = 115_200,
@@ -33,24 +19,24 @@ module cubesat_core #(
     parameter int TELEM_HZ   = 50,
     parameter int STARTUP_MS = 100,
     parameter int MAG_TYPE   = 0,      // 0 = QMC5883L, 1 = HMC5883L, 2 = QMC5883P
-    parameter bit MAG_ROT90  = 0,      // 1 = magnetometer turned 90 deg vs the MPU (see below)
-    parameter bit MOUNT_VERT = 0,      // 1 = sensor breadboard stands vertically in the cube (see below)
+    parameter bit MAG_ROT90  = 0,      // 1 = mag rotated 90 deg compared to the MPU (see below)
+    parameter bit MOUNT_VERT = 0,      // 1 = sensor breadboard stand vertical in the cube (see below)
     parameter int CAL_LOG2   = 8,
-    parameter int LIGHT_HZ   = 1000,   // XADC sample rate after decimation (sample_valid)
+    parameter int LIGHT_HZ   = 1000,   // xadc sample rate after decimation (sample_valid)
     parameter int DAC_HZ     = 1000,   // DAC update rate
-    parameter int SUN_HI     = 500,    // ECLIPSE -> SUN above this light level
-    parameter int SUN_LO     = 250,    // SUN -> ECLIPSE below this (room ~900+, covered ~60)
-    parameter int SUN_DWELL  = 100,    // samples (100 ms) to stay in a state before switching
-    parameter int INJ_GYRO   = 6550,   // SW12 fault injection: gyro x bias added (131 = 1 deg/s -> 50 deg/s)
-    parameter int K_ACC      = 6,      // complementary filter: accel weight 1/2^K_ACC per sample
-    parameter int K_MAG      = 7       // magnetometer weight 1/2^K_MAG per sample
+    parameter int SUN_HI     = 500,    // ECLIPSE -> SUN above this light
+    parameter int SUN_LO     = 250,    // SUN -> ECLIPSE below this (room ~900, covered ~60)
+    parameter int SUN_DWELL  = 100,    // samples (100 ms) to stay in a state before change
+    parameter int INJ_GYRO   = 6550,   // SW12 fault injection, gyro x bias added (131 = 1 deg/s so 50 deg/s)
+    parameter int K_ACC      = 6,      // complementary filter, accel weight 1/2^K_ACC per sample
+    parameter int K_MAG      = 7       // mag weight 1/2^K_MAG per sample
 ) (
     input  logic        clk, reset,
     input  logic [15:0] sw,
     input  logic        btn_set_target, btn_recal,
-    input  logic        btn_dac_sel,                // BTNR: cycle the DAC source
-    input  logic        btn_inj_crc,                // BTND: corrupt one byte of the next frame (CRC test)
-    input  logic        btn_inj_sync,               // BTNL: corrupt the sync bytes of the next frame
+    input  logic        btn_dac_sel,                // BTNR: change the DAC source
+    input  logic        btn_inj_crc,                // BTND: break one byte of next frame (CRC test)
+    input  logic        btn_inj_sync,               // BTNL: break the sync bytes of next frame
     output logic [15:0] led,
     output logic [5:0]  rgb,                        // {LED17 r,g,b, LED16 r,g,b}
 
@@ -66,10 +52,10 @@ module cubesat_core #(
     output logic        dac_led,                    // JB2: same PWM -> LED (brightness = DAC value)
     output logic        da2_sync_n, da2_dina, da2_dinb, da2_sclk,   // JC1..4: Pmod DA2
 
-    // latency strobe: high for 100 us when a telemetry frame latches its data (JA4 -> ESP32 D2)
+    // latency strobe: high 100 us when a frame latch its data (JA4 -> ESP32 D2)
     output logic        lat_strobe,
 
-    // UART to ESP32 (telemetry, including the wheel commands)
+    // UART to ESP32 (telemetry + wheel commands)
     output logic        uart_tx,
 
     // 8-digit 7-segment display (active low)
@@ -78,8 +64,8 @@ module cubesat_core #(
     output logic [7:0]  an
 );
 
-  // ---------------------------------------------------------------- inputs
-  // switches and buttons are asynchronous: 2 flip-flop synchroniser
+  // inputs
+  // switches and buttons are async so 2 flip-flop synchronizer
   logic [15:0] sw_m, sw_s;
   logic [1:0]  btn_m, btn_s, btn_prev;
   always_ff @(posedge clk) begin
@@ -87,11 +73,11 @@ module cubesat_core #(
     btn_m <= {btn_recal, btn_set_target}; btn_s <= btn_m;
     btn_prev <= btn_s;
   end
-  logic set_target_pulse, recal_pulse;    // rising edges (button bounce just repeats the same action)
+  logic set_target_pulse, recal_pulse;    // rising edges (bounce only repeat the same action)
   assign set_target_pulse = btn_s[0] && !btn_prev[0];
   assign recal_pulse      = btn_s[1] && !btn_prev[1];
 
-  // ---------------------------------------------------------------- sensors
+  // sensors
   logic               sample_valid, mpu_ok, mag_ok;
   logic signed [15:0] ax, ay, az, gx, gy, gz, temp, mx, my, mz;
 
@@ -100,7 +86,7 @@ module cubesat_core #(
     .clk, .reset, .scl_low, .sda_low, .sda_in,
     .sample_valid, .ax, .ay, .az, .gx, .gy, .gz, .temp, .mx, .my, .mz, .mpu_ok, .mag_ok);
 
-  // XADC: conversion stream -> 1 kHz samples, moving average (sample_valid handshake)
+  // XADC: conversion stream -> 1 kHz samples + moving average (sample_valid handshake)
   logic        conv_valid, light_valid, light_conv;
   logic [4:0]  conv_chan;
   logic [11:0] conv_code, light, light_raw, dac_meas;
@@ -110,32 +96,30 @@ module cubesat_core #(
     .clk, .reset, .conv_valid, .conv_chan, .conv_code,
     .sample_valid(light_valid), .light_raw, .light, .dac_meas, .light_conv);
 
-  // FSM 1: sun / eclipse with hysteresis on the filtered light (0 = ECLIPSE)
+  // FSM 1: sun/eclipse with hysteresis on filtered light (0 = ECLIPSE)
   logic sun;
   hysteresis_fsm #(.W(12), .T_HI(SUN_HI), .T_LO(SUN_LO), .DWELL(SUN_DWELL)) u_sun (
     .clk, .reset, .in_valid(light_valid), .value(light), .state(sun), .changed());
 
-  // ---------------------------------------------------------------- attitude
+  // attitude
   logic               att_valid, calibrating;
   logic signed [31:0] roll, pitch, yaw, acc_roll, acc_pitch, mag_yaw;
   logic signed [16:0] rate_x, rate_y, rate_z;
   logic signed [15:0] roll_q7, pitch_q7, yaw_q7, acc_roll_q7, acc_pitch_q7, mag_yaw_q7;
 
-  // The filter needs the magnetometer axes to point the same way as the MPU's.
-  // On our breadboard (seen from above, row 1 at the top) the MPU's X points
-  // left and Y down, but the magnetometer's X points up and Y left:
-  //   magnetometer Y = MPU X   ->  mx (MPU frame) =  my (raw)
-  //   magnetometer X = -MPU Y  ->  my (MPU frame) = -mx (raw)
-  // Telemetry keeps sending the raw values.
-  logic signed [15:0] mx_m, my_m;                  // magnetometer in the MPU's axes
+  // filter need the mag axes to point same way as the MPU
+  // on our breadboard (from above, row 1 at top) MPU X is left and Y is down, but mag X is up and Y is left
+  //   mag Y = MPU X   ->  mx (MPU frame) =  my (raw)
+  //   mag X = -MPU Y  ->  my (MPU frame) = -mx (raw)
+  // telemetry still send the raw values
+  logic signed [15:0] mx_m, my_m;                  // mag in the MPU axes
   assign mx_m = MAG_ROT90 ? my       : mx;
   assign my_m = MAG_ROT90 ? 16'(-mx) : my;
 
-  // Sensor -> cube (body) axes. In the cube the breadboard stands vertically, so
-  // gravity is on the sensor's -Y axis (measured: ay = -0.89 g at rest).
-  // Body frame: X_b = X_s, Y_b = Z_s, Z_b = -Y_s (right-handed, Z_b = cube "up"),
-  // so turning the cube on the table is yaw (wheel A) and tilting it is roll (wheel B).
-  // MOUNT_VERT = 0 keeps the old flat-breadboard frame (used by tb_top).
+  // sensor -> cube (body) axes. in the cube the breadboard stand vertical so gravity is on sensor -Y
+  // (we measured ay = -0.89 g at rest). body frame: X_b = X_s, Y_b = Z_s, Z_b = -Y_s (Z_b = cube up)
+  // so turning the cube on the table = yaw (wheel A) and tilting it = roll (wheel B)
+  // MOUNT_VERT = 0 keep the old flat breadboard frame (tb_top use it)
   function automatic logic signed [15:0] neg16(input logic signed [15:0] v);
     return (v == -16'sd32768) ? 16'sd32767 : -v;    // no overflow on -(-32768)
   endfunction
@@ -150,9 +134,8 @@ module cubesat_core #(
   assign my_body = MOUNT_VERT ? mz           : my_m;
   assign mz_body = MOUNT_VERT ? neg16(my_m)  : mz;
 
-  // ---- sensor fault injection (SW12): a gyro bias jump on x, inside the FPGA.
-  // The fused roll then drifts away from the accelerometer roll and the
-  // fault monitor must flag the disagreement and switch the wheels off.
+  // sensor fault injection (SW12): gyro bias jump on x inside the FPGA
+  // fused roll drift away from accel roll, fault monitor must see it and turn the wheels off
   logic               inject_fault;
   logic signed [16:0] gx_sum;
   logic signed [15:0] gx_used;
@@ -166,20 +149,20 @@ module cubesat_core #(
     .clk, .reset, .recal(recal_pulse),
     .sample_valid, .ax(ax_b), .ay(ay_b), .az(az_b), .gx(gx_used), .gy(gy_b), .gz(gz_b),
     .mx(mx_body), .my(my_body), .mz(mz_body), .mpu_ok,
-    .mag_ok(mag_ok && !mag_fault),              // magnetometer fault -> yaw from the gyro only
-    .acc_trust(!shake),                         // shaking -> no accelerometer correction
+    .mag_ok(mag_ok && !mag_fault),              // mag fault -> yaw from gyro only
+    .acc_trust(!shake),                         // shaking -> no accel correction
     .out_valid(att_valid), .calibrating,
     .roll, .pitch, .yaw, .acc_roll, .acc_pitch, .mag_yaw, .rate_x, .rate_y, .rate_z,
     .roll_q7, .pitch_q7, .yaw_q7, .acc_roll_q7, .acc_pitch_q7, .mag_yaw_q7);
 
-  // ---- sensor cross-checks (Attitude/fault_monitor.sv)
-  // fault times stay 0.2 s whatever the sample rate
+  // sensor cross checks (fault_monitor.sv)
+  // fault time stay 0.2 s for any sample rate
   fault_monitor #(.CLK_HZ(CLK_HZ), .N_SET(SAMPLE_HZ / 5), .N_CLR(SAMPLE_HZ / 5)) u_fault (
     .clk, .reset, .sample_valid, .att_valid, .ax(ax_b), .ay(ay_b), .az(az_b), .mx(mx_body), .my(my_body), .mz(mz_body),
     .mpu_ok, .mag_ok, .roll, .pitch, .acc_roll, .acc_pitch,
     .shake, .acc_disagree, .mag_fault, .imu_fault);
 
-  // ---------------------------------------------------------------- target
+  // target (level reference)
   logic signed [31:0] target_pitch, target_roll;
   logic               cal_prev;
   always_ff @(posedge clk) begin
@@ -194,10 +177,10 @@ module cubesat_core #(
     end
   end
 
-  // ---------------------------------------------------------------- control
+  // control
   logic               run_ok, en_a, en_b;
   logic signed [12:0] cmd_a, cmd_b;
-  // never spin the wheels on bad data: IMU fault, attitude disagreement, calibrating; ECLIPSE = low power
+  // never spin the wheels with bad data: imu fault, attitude disagree, calibrating. ECLIPSE = low power
   assign run_ok = mpu_ok && !calibrating && sun && !imu_fault && !acc_disagree;
   assign en_a   = sw_s[0] && run_ok;
   assign en_b   = sw_s[1] && run_ok;
@@ -209,10 +192,10 @@ module cubesat_core #(
     .yaw(pitch), .roll, .target_yaw(target_pitch), .target_roll, .rate_z(rate_y), .rate_x,   // channel A = pitch
     .cmd_a, .cmd_b);
 
-  // FSM 2: tilt alarm, max(|roll|, |pitch|) in Q9.7 degrees: OK -> ALARM above 20, back below 15
+  // FSM 2: tilt alarm, max(|roll|,|pitch|) in Q9.7 deg: OK -> ALARM above 20, back below 15
   logic [15:0] tilt_abs, abs_roll, abs_pitch;
   logic        tilt_alarm;
-  assign abs_roll  = roll_q7[15]  ? 16'(-roll_q7)  : roll_q7;     // |angle| fits: max 180 deg = 23040
+  assign abs_roll  = roll_q7[15]  ? 16'(-roll_q7)  : roll_q7;     // |angle| fits, max 180 deg = 23040
   assign abs_pitch = pitch_q7[15] ? 16'(-pitch_q7) : pitch_q7;
   always_ff @(posedge clk) tilt_abs <= reset ? '0 : (abs_roll > abs_pitch ? abs_roll : abs_pitch);
   logic att_valid_d;
@@ -220,8 +203,8 @@ module cubesat_core #(
   hysteresis_fsm #(.W(16), .T_HI(20*128), .T_LO(15*128), .DWELL(0)) u_tilt (
     .clk, .reset, .in_valid(att_valid_d), .value(tilt_abs), .state(tilt_alarm), .changed());
 
-  // ---------------------------------------------------------------- DAC
-  // BTNR cycles the source: 0 roll, 1 light, 2 wheel A command, 3 1 Hz triangle
+  // DAC
+  // BTNR change the source: 0 roll, 1 light, 2 wheel A command, 3 1 Hz triangle
   logic       dac_sel_press;
   logic [1:0] dac_sel;
   debounce #(.CLK_HZ(CLK_HZ)) u_db_dac (.clk, .reset, .in(btn_dac_sel), .out(), .rise(dac_sel_press));
@@ -241,29 +224,29 @@ module cubesat_core #(
                         .roll_q7, .light, .cmd_a, .out_valid(dac_valid), .code(dac_code));
   pwm_dac u_pwm (.clk, .reset, .in_valid(dac_valid), .code(dac_code), .pwm(dac_pwm), .update(dac_update));
   assign dac_led = dac_pwm;
-  // Pmod DA2 gets the same code on channel A and the inverse on channel B
-  // (not plugged in on our board, but the SPI lines are live for the ILA / a scope)
+  // Pmod DA2 get same code on channel A and the inverse on channel B
+  // (not connected on our board, but the SPI lines are alive for ILA / scope)
   da2_driver u_da2 (.clk, .reset, .in_valid(dac_valid), .in_ready(da2_ready),
                     .value_a(16'(dac_code)), .value_b(16'(12'd4095 - dac_code)),
                     .sync_n(da2_sync_n), .dina(da2_dina), .dinb(da2_dinb), .sclk(da2_sclk),
                     .code_a(), .code_b());
 
-  // analog-vs-digital cross-check: XADC loop-back must follow the commanded DAC code
+  // analog vs digital check: xadc loopback must follow the DAC code we send
   logic dac_fault;
   dac_monitor u_dacmon (.clk, .reset, .sample_valid(light_valid), .code(dac_code), .dac_meas, .dac_fault);
 
-  // ---------------------------------------------------------------- rate counters (per second)
+  // rate counters (per second)
   logic [15:0] xadc_rate, xadc_conv_rate, dac_rate;
   rate_counter #(.CLK_HZ(CLK_HZ)) u_rate_xadc (.clk, .reset, .pulse(light_valid), .rate(xadc_rate));
   rate_counter #(.CLK_HZ(CLK_HZ)) u_rate_conv (.clk, .reset, .pulse(light_conv),  .rate(xadc_conv_rate));
   rate_counter #(.CLK_HZ(CLK_HZ)) u_rate_dac  (.clk, .reset, .pulse(dac_update),  .rate(dac_rate));
 
 
-  // ---------------------------------------------------------------- telemetry
+  // telemetry
   localparam int N_WORDS   = 31;
   localparam int TELEM_DIV         = CLK_HZ / TELEM_HZ;
-  localparam int TELEM_FALLBACK    = TELEM_DIV * 5 / 4;       // 1.25 frame periods: only used when the IMU is silent
-  localparam int SAMPLES_PER_FRAME = SAMPLE_HZ / TELEM_HZ;    // 5 IMU samples per frame at 500 Hz / 100 Hz
+  localparam int TELEM_FALLBACK    = TELEM_DIV * 5 / 4;       // 1.25 frame periods, only used when imu is silent
+  localparam int SAMPLES_PER_FRAME = SAMPLE_HZ / TELEM_HZ;    // 5 imu samples per frame at 500 Hz / 100 Hz
 
   logic [$clog2(TELEM_FALLBACK)-1:0] telem_cnt;
   logic [$clog2(SAMPLES_PER_FRAME+1)-1:0] att_cnt;
@@ -273,9 +256,9 @@ module cubesat_core #(
     if (reset) begin
       telem_cnt <= '0; telem_tick <= 1'b0; frame_count <= '0; att_cnt <= '0;
     end else begin
-      // A frame starts right after every SAMPLES_PER_FRAME-th filter update, so the IMU
-      // data in it is fresh (microseconds old) and the latency strobe marks the sample.
-      // If the IMU stops (fault), a timer keeps frames coming every 25 ms.
+      // frame start right after every SAMPLES_PER_FRAME-th filter update so the imu data is fresh
+      // (microseconds old) and the latency strobe mark the sample
+      // if imu stop (fault) a timer keep the frames coming every 25 ms
       telem_tick <= 1'b0;
       if (att_valid) att_cnt <= (att_cnt == SAMPLES_PER_FRAME - 1) ? '0 : att_cnt + 1'b1;
       if ((att_valid && att_cnt == SAMPLES_PER_FRAME - 1) || telem_cnt == TELEM_FALLBACK - 1) begin
@@ -297,7 +280,7 @@ module cubesat_core #(
   assign status2 = {6'd0, dac_fault, inject_fault, imu_fault, shake, mag_fault, acc_disagree, tilt_alarm, sun, dac_sel};
   assign status = {sw_s[11:8], sw_s[7:4], 1'b0, sw_s[3], sw_s[2], en_b, en_a, calibrating, mag_ok, mpu_ok};
 
-  // word i lives in bits [16*i +: 16]  (keep in sync with docs/telemetry_frame.md)
+  // word i is in bits [16*i +: 16] (keep same as docs/telemetry_frame.md)
   logic [N_WORDS*16-1:0] words;
   assign words = {
     inj_count,                   // 30  injected faults: [7:0] CRC, [15:8] sync
@@ -305,9 +288,9 @@ module cubesat_core #(
     status2,                     // 28
     dac_rate,                    // 27  DAC updates per second
     xadc_rate,                   // 26  light samples (sample_valid) per second
-    {4'd0, dac_meas},            // 25  loopback: VAUX10 code of the RC node
-    {4'd0, dac_code},            // 24  DAC code being output
-    {4'd0, light_raw},           // 23  unfiltered light sample
+    {4'd0, dac_meas},            // 25  loopback: VAUX10 code of RC node
+    {4'd0, dac_code},            // 24  DAC code now
+    {4'd0, light_raw},           // 23  light sample no filter
     frame_count,                 // 22
     status,                      // 21
     16'(cmd_b), 16'(cmd_a),      // 20, 19
@@ -326,9 +309,9 @@ module cubesat_core #(
     az, ay, ax                   //  2,  1,  0
   };
 
-  // ---------------------------------------------------------------- fault injection
-  // A button press arms one fault for the next frame; the counters let the
-  // receiver's error counts be compared with what was injected.
+  // fault injection
+  // button press arm one fault for the next frame, the counters let us compare
+  // the receiver error count with what we injected
   logic       inj_crc_press, inj_sync_press, inj_crc_arm, inj_sync_arm;
   logic [15:0] inj_count;
   debounce #(.CLK_HZ(CLK_HZ)) u_db_crc  (.clk, .reset, .in(btn_inj_crc),  .out(), .rise(inj_crc_press));
@@ -338,7 +321,7 @@ module cubesat_core #(
     else begin
       if (inj_crc_press)  inj_crc_arm  <= 1'b1;
       if (inj_sync_press) inj_sync_arm <= 1'b1;
-      if (telem_tick) begin                       // the framer samples the arm flags now
+      if (telem_tick) begin                       // framer take the arm flags now
         inj_crc_arm  <= 1'b0;
         inj_sync_arm <= 1'b0;
         inj_count    <= inj_count + {7'd0, inj_sync_arm, 7'd0, inj_crc_arm};
@@ -356,7 +339,7 @@ module cubesat_core #(
   uart_transmitter #(.CLK_HZ(CLK_HZ), .BAUD(BAUD)) u_uart (
     .clk, .reset, .data(tx_data), .valid(tx_valid), .ready(tx_ready), .tx(uart_tx));
 
-  // latency strobe: 100 us pulse when the framer latches the words for a frame
+  // latency strobe: 100 us pulse when framer latch the words of a frame
   localparam int STROBE_CLKS = CLK_HZ / 10_000;
   logic [$clog2(STROBE_CLKS+1)-1:0] strobe_t;
   always_ff @(posedge clk) begin
@@ -366,26 +349,26 @@ module cubesat_core #(
   end
   assign lat_strobe = (strobe_t != 0);
 
-  // ---------------------------------------------------------------- 7-segment display
+  // 7-segment display
   seven_seg_display #(.CLK_HZ(CLK_HZ)) u_display (
     .clk, .reset, .sel(sw_s[15:13]),
     .roll_q7, .pitch_q7, .yaw_q7, .target_roll_q7, .mag_yaw_q7,
     .light, .cmd_a, .cmd_b,
     .seg, .dp, .an);
 
-  // ---------------------------------------------------------------- LEDs
+  // LEDs
   logic [25:0] blink;
   always_ff @(posedge clk) blink <= reset ? '0 : blink + 1'b1;
 
-  logic [7:0] light_bar;           // 8-step "thermometer" of the light level
+  logic [7:0] light_bar;           // 8 step bar of the light level
   always_comb
     for (int i = 0; i < 8; i++) light_bar[i] = (light[11:9] >= 3'(i)) && (light != 0);
 
   assign led = {light_bar, tilt_alarm, sun, (cmd_b != 0), (cmd_a != 0), calibrating, mag_ok, mpu_ok, blink[25]};
 
-  // RGB LEDs at 1/16 brightness (full brightness is blinding)
+  // RGB LEDs at 1/16 brightness (full is too bright for eyes)
   //   LED16: DAC source  0 red (roll), 1 green (light), 2 blue (wheel A), 3 white (triangle)
-  //   LED17: green = SUN, blue = ECLIPSE, red = tilt alarm or a sensor fault
+  //   LED17: green = SUN, blue = ECLIPSE, red = tilt alarm or sensor fault
   logic dim;
   assign dim = (blink[3:0] == 4'd0);
   assign rgb[2] = dim && (dac_sel == 2'd0 || dac_sel == 2'd3);   // LED16 red

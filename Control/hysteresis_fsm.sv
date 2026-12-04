@@ -1,18 +1,8 @@
-// ============================================================================
-// hysteresis_fsm: two-state threshold detector with hysteresis.
-//
-//   state LOW  -> HIGH when value >  T_HI   (and the dwell time has passed)
-//   state HIGH -> LOW  when value <  T_LO   (and the dwell time has passed)
-//   T_LO < T_HI: a value bouncing between T_LO and T_HI can never make the
-//   state chatter, because each direction needs a different threshold.
-//
-// DWELL = minimum number of samples to stay in a state after a transition
-// (0 = none). Only evaluated on in_valid (one decision per sample).
-//
-// Used twice in cubesat_core:
-//   Sun / eclipse : value = filtered light, LOW = ECLIPSE (wheels off), HIGH = SUN
-//   Tilt alarm    : value = max(|roll|, |pitch|) in Q9.7 deg, LOW = OK, HIGH = ALARM
-// ============================================================================
+// threshold detector with hysteresis, 2 states (LOW/HIGH)
+// LOW -> HIGH when value > T_HI, HIGH -> LOW when value < T_LO. T_LO < T_HI so the state
+// cannot chatter when value bounce between them
+// DWELL = min samples to stay in a state after a change (0 = none), decide only on in_valid
+// used 2 times in cubesat_core: sun/eclipse (light) and tilt alarm (max(|roll|,|pitch|) Q9.7)
 module hysteresis_fsm #(
     parameter int W     = 12,
     parameter int T_HI  = 500,
@@ -22,14 +12,14 @@ module hysteresis_fsm #(
     input  logic         clk, reset,
     input  logic         in_valid,
     input  logic [W-1:0] value,
-    output logic         state,           // 0 = LOW, 1 = HIGH
-    output logic         changed          // 1-clock pulse on every transition
+    output logic         state,           // 0 low, 1 high
+    output logic         changed          // pulse on every change
 );
   typedef enum logic { S_LOW = 1'b0, S_HIGH = 1'b1 } state_t;
   localparam int DW = (DWELL > 0) ? $clog2(DWELL + 1) : 1;
 
   state_t      st;
-  logic [DW-1:0] dwell;                   // samples spent in this state (saturates)
+  logic [DW-1:0] dwell;                   // samples in this state (stop at DWELL)
   logic          dwell_done;
   assign dwell_done = (DWELL == 0) || (dwell >= DW'(DWELL));
 

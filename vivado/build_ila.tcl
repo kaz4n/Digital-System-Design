@@ -1,18 +1,15 @@
-# ============================================================================
-# Debug build: the full CubeSat design plus an ILA (Vivado on-chip logic
-# analyzer) on the timing-critical signals, for hardware timing evidence
-# without an oscilloscope.
+# debug build: full CubeSat design + ILA (on-chip logic analyzer) on the timing critical signals,
+# for hardware timing evidence without oscilloscope
 #   vivado -mode batch -source vivado/build_ila.tcl
-#   vivado -mode batch -source vivado/ila_capture.tcl      (program + capture CSVs)
-# Output: vivado/build_ila/top_cubesat_ila.bit + .ltx (probe file)
-# ILA: 25 MHz system clock, 65536 samples = 2.62 ms window.
-# ============================================================================
+#   vivado -mode batch -source vivado/ila_capture.tcl (program + capture CSVs)
+# output: vivado/build_ila/top_cubesat_ila.bit + .ltx (probe file)
+# ILA: 25 MHz system clock, 65536 samples = 2.62 ms window
 set root [file normalize [file join [file dirname [info script]] ..]]
 set part [expr {[llength $argv] > 0 ? [lindex $argv 0] : "xc7a100tcsg324-1"}]
 set out  "$root/vivado/build_ila"
 file mkdir $out
 
-# every RTL file except simulation, diagnostics and the step-1 top
+# all RTL files except simulation, diag and the step 1 top
 set srcs {}
 foreach f [glob "$root/*/*.sv"] {
   if {[string match "*/sim/*" $f] || [string match "*/diag/*" $f] || [string match "*top_step1.sv" $f]} continue
@@ -22,7 +19,7 @@ read_verilog -sv $srcs
 read_xdc "$root/constraints/nexys_a7.xdc"
 synth_design -top top_cubesat -part $part
 
-# probe name -> net (first pattern that matches)
+# probe name -> net (first pattern that match)
 proc pick {patterns} {
   foreach p $patterns {
     set n [get_nets -quiet -hier -filter "NAME =~ $p"]
@@ -31,8 +28,8 @@ proc pick {patterns} {
   puts "candidates: [lrange [lsort [get_nets -quiet -hier -filter {NAME =~ *valid* || NAME =~ *update* || NAME =~ *_low*}]] 0 60]"
   error "no net for $patterns"
 }
-# I2C: the T (tri-state) pin of the open-drain buffers = 1 when the FPGA releases the line,
-# so for SCL (only the FPGA drives it) T is the SCL level; SDA level comes from the input buffer.
+# I2C: T (tri-state) pin of the open drain buffers = 1 when FPGA release the line,
+# so for SCL (only FPGA drive it) T is the SCL level, SDA level come from the input buffer
 set probes [list \
   da2_sync_n  [pick {jc_da2_sync_n_OBUF}] \
   da2_sclk    [pick {jc_da2_sclk_OBUF}] \

@@ -148,7 +148,7 @@ notes(s, "Tarek Alhafez (~20 s): Good morning. We built a small CubeSat whose at
 # ------------------------------------------------------------------ 2 problem + architecture
 s = new("Title Only", "Problem and architecture")
 pic(s, os.path.join(FIG, "architecture.png"), 0.95, 1.7, w=11.4)
-notes(s, "Tarek Alhafez (~40 s): The brief asks for three layers: analog and digital I/O, a deterministic FPGA plane and "
+notes(s, "Abdulaziz Alameri (~40 s): The brief asks for three layers: analog and digital I/O, a deterministic FPGA plane and "
          "an ESP32 service plane linked by UART. Left: our sensors, an MPU6500 and a magnetometer on I2C, an LDR and a "
          "DAC loop-back on two XADC channels. Blue: everything timing-critical is in the FPGA, one 25 MHz clock, all "
          "rates from clock enables. Green: the ESP32 only parses, publishes MQTT, serves the dashboard and turns the "
@@ -182,7 +182,7 @@ text(s, 8.65, 1.95, 4.0, 4.6, [
     [("BTNR ", {"bold": True}), "selects roll / light / wheel / 1 Hz triangle"],
 ], size=15)
 note_bar(s, 0.75, 6.4, 11.9, 0.45, cap)
-notes(s, "Abdulaziz Alameri (~40 s): We had no Pmod DA2, so the instructor approved a PWM DAC. The FPGA outputs a 12-bit PWM, "
+notes(s, "Tarek Alhafez (~40 s): We had no Pmod DA2, so the instructor approved a PWM DAC. The FPGA outputs a 12-bit PWM, "
          "an RC filter turns it into 0 to 0.825 V, and we feed that node back into a second XADC channel, so the FPGA "
          "measures its own output in every frame. That is our scope-free proof of the analog output. The DA2 SPI "
          "driver is still built and verified in simulation and with the on-chip logic analyzer.")
@@ -195,7 +195,7 @@ text(s, 0.9, 5.35, 11.5, 1.6, [
     [("Sunrise / sunset ", {"bold": True, "color": BLUE}), "are fixed points of the orbit → period, position φ = 360° · t_since_sunrise / T, sunlit fraction"],
     [("Eclipse = low-power mode: ", {"bold": True, "color": BLUE}), "the FPGA switches the reaction wheels off (real LEO: 92 min orbit, ~36 min eclipse)"],
 ], size=14)
-notes(s, "Tarek Alhafez (~30 s): The light sensor is our sun sensor. The FPGA turns the light level into SUN or ECLIPSE "
+notes(s, "Yousef Alawadi (~30 s): The light sensor is our sun sensor. The FPGA turns the light level into SUN or ECLIPSE "
          "with hysteresis, so a passing shadow cannot fake a sunrise. Once per orbit a satellite crosses the Earth's shadow, "
          "so sunrise and sunset are fixed points: the ESP32 times them, gets the orbit period and draws where we are "
          "relative to the Sun. In the demo, covering the sensor is the Earth's shadow, and in eclipse the wheels switch off.")
@@ -211,7 +211,7 @@ text(s, 4.8, 4.0, 7.8, 2.6, [
     [("Fault injection: ", {"bold": True}), "BTND corrupts a payload byte, BTNL a sync byte → ESP32 rejects, counts, resyncs on the next AA 55"],
     [("Latency: ", {"bold": True}), (f"median {LAT_MED:.2f} ms, max {LAT_MAX:.2f} ms (target < 10 ms)" if LAT_MED else "JA4 strobe → ESP32 interrupt, PENDING wire")],
 ], size=14)
-notes(s, "Yousef Alawadi (~40 s): The frame keeps the brief's AA 55 header and adds LEN and a CRC-8. The ESP32 parser "
+notes(s, "Abdulaziz Alameri (~40 s): The frame keeps the brief's AA 55 header and adds LEN and a CRC-8. The ESP32 parser "
          "runs in its own task so MQTT can never stall it; after any bad frame it re-scans and locks onto the next "
          "header. We injected faults three ways: buttons on the FPGA, testbenches, and a host program that feeds the "
          "real parser code corrupted streams. Over 10,500 frames on two independent receivers we lost none.")
@@ -248,7 +248,7 @@ text(s, 8.7, 1.95, 3.9, 4.3, [
     [("On-chip logic analyzer", {"bold": True, "color": BLUE}), ": real I²C transaction, DA2 SPI, PWM, UART on the board"],
     [("Every number", {"bold": True, "color": BLUE}), " reproducible from a log + script in the repo"],
 ], size=14)
-notes(s, "Yousef Alawadi (~35 s): Left, every acceptance target from the brief with its measured value and method. "
+notes(s, "Tarek Alhafez (~35 s): Left, every acceptance target from the brief with its measured value and method. "
          "All rates are counted by the FPGA against its own clock and confirmed with the integrated logic analyzer. "
          "Right: our verification. Each module has a self-checking testbench; the system test drives the whole design "
          "with I2C device models and decodes the frames exactly like the ESP32 does.")
@@ -265,7 +265,7 @@ text(s, 8.3, 1.75, 4.4, 3.2, [
     [("3 Reaction wheels: ", {"bold": True, "color": BLUE}), "FPGA PD law, 200 ms watchdog, eclipse = off"],
     [("4 Robust telemetry: ", {"bold": True, "color": BLUE}), "CRC-8, resync, injection, loss statistics"],
 ], size=13)
-notes(s, "Abdulaziz Alameri (~40 s): We claim four advanced features. The dashboard shows live sensor values, control state, "
+notes(s, "Tarek Alhafez (~40 s): We claim four advanced features. The dashboard shows live sensor values, control state, "
          "DAC output and communication status, all from the data path. Sensor fusion cross-checks accelerometer, gyro "
          "and magnetometer; flipping SW12 injects a gyro bias, the monitor flags the disagreement and the wheels stop. "
          "The reaction wheels: wheel A on the -Y wall for pitch, wheel B on the +X wall for roll; together they push the cube back to flat, magnetometer far from "
@@ -278,7 +278,7 @@ pic(s, os.path.join(FIG, "rw_satellite.png"), 1.45, 4.75, h=2.2)
 pic(s, os.path.join(EV, "sim", "wheel_loop.png"), 6.3, 1.95, w=6.1)
 note_bar(s, 6.3, 6.0, 6.1, 0.85, "Momentum: J_b·ω_b + J_w·ω_w = const. The wheel speeds up to turn the cube "
          "and slows down to stop it. Simulation with our RTL controller: Kd cuts the overshoot to a third (0.81° → 0.27°).", size=11)
-notes(s, "Abdulaziz Alameri (~30 s): A satellite has nothing to push against, so it turns by spinning a wheel the other "
+notes(s, "Yousef Alawadi (~30 s): A satellite has nothing to push against, so it turns by spinning a wheel the other "
          "way. When the motor accelerates the flywheel, the same torque acts on the body in the opposite direction; "
          "total angular momentum stays constant. To turn and stop, the wheel speeds up and then slows down, which you "
          "see on the right: our real Verilog PD controller in a simulated cube. P alone already returns the cube; the D "
@@ -298,14 +298,13 @@ text(s, 0.9, 1.9, 6.2, 4.8, [
 ], size=15)
 text(s, 7.4, 1.9, 5.2, 4.8, [
     [("Team", {"bold": True, "color": BLUE, "size": 18})],
-    [("Tarek Alhafez ", {"bold": True}), "I²C controller, XADC, moving average, scaling, ILA"],
-    [("Abdulaziz Alameri ", {"bold": True}), "filter, fault monitor, FSMs, PD control, DAC, wheels"],
-    [("Yousef Alawadi ", {"bold": True}), "UART, CRC-8, ESP32 parser, MQTT, dashboard, tests"],
+    [("Tarek Alhafez ", {"bold": True}), "Project concept, calculations, FSMs, integration, ESP32 and dashboard"],
+    [("Abdulaziz Alameri ", {"bold": True}), "FPGA–ESP32 UART link and sensor-to-FPGA I²C interface"],
+    [("Yousef Alawadi ", {"bold": True}), "3D CubeSat design, motor wiring and LDR subsystem"],
 ], size=15)
-notes(s, "Yousef Alawadi (~30 s): Now the live demo, following our demo script: telemetry and MQTT, the DAC following the "
+notes(s, "Tarek Alhafez (~30 s): Now the live demo, following our demo script: telemetry and MQTT, the DAC following the "
          "angle, the eclipse FSM, injected CRC and sensor faults, and the wheels reacting in hand. Each of us will "
-         "explain our part: Tarek Alhafez sensors and XADC, Abdulaziz Alameri processing, control and actuation, Yousef Alawadi "
-         "communication and verification.")
+         "explain our part. Tarek will cover the system design, calculations, FSMs, integration and dashboard. Abdulaziz will cover the UART and I²C connections. Yousef will show the cube design, motor wiring and LDR.")
 
 # ------------------------------------------------------------------ end
 s = prs.slides.add_slide(LAY["End"])

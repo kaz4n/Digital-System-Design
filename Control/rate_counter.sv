@@ -1,9 +1,5 @@
-// ============================================================================
-// rate_counter: counts `pulse` events in each 1-second window of the system
-// clock and holds the result in `rate` (events per second, saturating).
-// Used to measure the XADC sample rate, DAC update rate, ... on the FPGA's own
-// clock and send them in the telemetry (evidence without an oscilloscope).
-// ============================================================================
+// count the pulse events in every 1 second window, and hold the result in rate (saturate)
+// we use it to measure xadc rate and dac rate with the fpga own clock, no scope needed
 module rate_counter #(
     parameter int CLK_HZ = 25_000_000,
     parameter int W      = 16

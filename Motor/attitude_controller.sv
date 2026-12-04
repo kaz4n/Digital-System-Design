@@ -1,30 +1,12 @@
-// ============================================================================
-// attitude_controller: PD controller for the two reaction wheels.
-//
-//   wheel A holds YAW  (rotation about the z axis, gyro z)
-//   wheel B holds ROLL (rotation about the x axis, gyro x)
-//
-// For each wheel:
-//     err = target - angle                      (wrapped to -180 .. +180 deg)
-//     cmd = Kp * err  -  Kd * rate              (rate = how fast the angle changes)
-//     cmd is limited to -4095 .. +4095 (full PWM)
-//
-//   P term: push back towards the target, harder when further away.
-//   D term: brake when the cube is already moving, so it doesn't overshoot.
-//
-// Gains come from the board switches so you can tune without re-synthesising:
-//   Kp = kp_sel * 16  PWM counts per degree      (kp_sel = 0..15)
-//   Kd = kd_sel * 4   PWM counts per deg/s       (kd_sel = 0..15)
-//
-// A reaction wheel pushes the cube the OPPOSITE way to the wheel's spin-up,
-// and motor wiring can be either way round, so each wheel has an `invert`.
-// If the cube runs away from the target instead of returning: flip invert.
-//
-// Uses your fp_mult for the two multiplications.
-// ============================================================================
+// PD controller for the 2 reaction wheels. wheel A hold YAW (gyro z), wheel B hold ROLL (gyro x)
+// err = target - angle (wrap -180..180), cmd = Kp*err - Kd*rate, cmd limited to -4095..+4095 (full PWM)
+// P push back to the target, D brake when the cube already moving so no overshoot
+// gains come from the switches (no re-synthesis): Kp = kp_sel*16 counts/deg, Kd = kd_sel*4 counts per deg/s
+// reaction wheel push the cube opposite way and motor wires can be any way, so each wheel have `invert`
+// if cube run away from the target flip invert. use fp_mult for the multiplications
 module attitude_controller (
     input  logic               clk, reset,
-    input  logic               update,                 // new attitude available (1-clock pulse)
+    input  logic               update,                 // new attitude ready, 1 clock pulse
     input  logic               enable_a, enable_b,
     input  logic               invert_a, invert_b,
     input  logic [3:0]         kp_sel, kd_sel,
@@ -54,7 +36,7 @@ module attitude_controller (
   assign err_a = wrap180(target_yaw  - yaw);
   assign err_b = wrap180(target_roll - roll);
 
-  // P and D terms (each saturates to 16-bit)
+  // P and D terms (each one saturate to 16 bit)
   logic signed [15:0] p_a, p_b, d_a, d_b;
   logic [3:0] unused_ovf, unused_inx;
 
@@ -71,7 +53,7 @@ module attitude_controller (
             .Y_OUT_W(16), .Y_OUT_F(0), .Y_OUT_SIGN(1)) mul_d_b (
     .a_in(rate_x), .b_in(kd_q16), .y(d_b), .ovf(unused_ovf[3]), .inx(unused_inx[3]));
 
-  // u = P - D, limited, optionally inverted
+  // u = P - D, limited, and inverted if needed
   function automatic logic signed [12:0] limit(input logic signed [17:0] u, input logic inv);
     logic signed [17:0] v;
     v = inv ? -u : u;

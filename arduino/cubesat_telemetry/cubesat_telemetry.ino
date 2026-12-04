@@ -1,45 +1,22 @@
-// ============================================================================
-// CubeSat telemetry bridge: FPGA (UART) -> Arduino Nano ESP32 -> Wi-Fi (MQTT + web page)
-//
-// Board  : Arduino Nano ESP32   (arduino-cli FQBN arduino:esp32:nano_nora, core 2.0.18)
-// Libs   : PubSubClient 2.8 (arduino-cli lib install PubSubClient); WiFi, WebServer from the core
-// Wiring : FPGA Pmod JA1 -> Nano D0 (RX0),  FPGA GND -> Nano GND
-//          FPGA Pmod JA4 -> Nano D2 (latency strobe, optional); Nano D3 = "frame parsed" debug output
-//          Motor driver L9110S (dual H-bridge module):
-//            D9 -> A-IA   D8 -> A-IB     (motor A = wheel A, pitch)
-//            D4 -> B-IA   D5 -> B-IB     (motor B = wheel B, roll)
-//
-// Structure (two FreeRTOS tasks, so Wi-Fi / MQTT can never stall the UART):
-//   uartTask (priority 3): reads Serial1, runs the frame parser (frame_parser.h:
-//     sync AA 55, LEN, CRC-8, resync, counters), measures latency, drives the motors,
-//     copies the newest frame into a shared snapshot (spinlock protected).
-//   loop()  (priority 1): web server, MQTT (reconnect with back-off, publish JSON
-//     at 2 Hz), 1 Hz status line on USB Serial.
-//
-// Motors:
-//   The FPGA computes the wheel commands (PD controller, fixed point) and sends
-//   them in every frame: cmd_a / cmd_b = -4095 .. +4095, plus "wheel enabled"
-//   bits in the status word. This sketch only turns them into PWM + direction.
-//   L9110: IA = PWM, IB = 0 -> forward; IA = 0, IB = PWM -> backward; 0/0 -> coast.
-//   Duty is capped at MAX_DUTY (80 %) because the motors run from USB 5 V.
-//   Safety: if no good frame arrives for MOTOR_TIMEOUT_MS, both motors stop.
-//
-// Latency: the FPGA raises JA4 for 100 us when it latches the data of a frame.
-//   An interrupt on D2 stores micros(); when that frame has been parsed and
-//   checked, latency_us = now - strobe time (FPGA sample latch -> ESP32 has it).
-//
-// Wi-Fi / MQTT: put the network and broker in secrets.h (copy secrets.example.h,
-//   it is git-ignored). The board always also opens its own access point
-//   "CubeSat-FPGA" (password "cubesat123", dashboard at http://192.168.4.1).
-//   MQTT topic: ccen408/cubesat/telemetry (JSON, 2 Hz), ccen408/cubesat/status
-//   (retained "online"/"offline").
-//
-// USB Serial commands: 'L' toggles a per-frame log line
-//   F,<frame_count>,<latency_us>,<frames_ok>,<crc_errors>,<header_errors>,<lost_frames>
-//   (used by tools/loss_test.py)
-//   'A' toggles the "slow scope": A0 (the DAC RC node) sampled at 1 kHz, lines
-//   A,<micros>,<millivolts>   (used by tools/esp32_scope.py)
-// ============================================================================
+// cubesat telemetry bridge: FPGA (UART) -> Arduino Nano ESP32 -> wifi (MQTT + web page)
+// board: Arduino Nano ESP32 (FQBN arduino:esp32:nano_nora, core 2.0.18), lib: PubSubClient 2.8
+// wiring: FPGA JA1 -> D0 (RX0), FPGA GND -> GND, FPGA JA4 -> D2 (latency strobe, optional), D3 = "frame parsed" debug out
+// motor driver L9110S: D9 -> A-IA, D8 -> A-IB (wheel A, pitch), D4 -> B-IA, D5 -> B-IB (wheel B, roll)
+// 2 FreeRTOS tasks so wifi/MQTT can never block the UART:
+// uartTask (priority 3) read Serial1, run the frame parser (frame_parser.h), measure latency, drive motors,
+// copy the newest frame to a shared snapshot (spinlock)
+// loop() (priority 1) do web server, MQTT (reconnect with back-off, JSON at 2 Hz), 1 Hz status line on USB
+// motors: FPGA calculate the wheel commands (PD, fixed point) and send in every frame, cmd_a/cmd_b = -4095..+4095
+// and "wheel enabled" bits in status word. here we only make PWM + direction
+// L9110: IA = PWM, IB = 0 forward, IA = 0, IB = PWM backward, 0/0 coast
+// duty is limited to MAX_DUTY (80 %) because motors use USB 5 V. no good frame for MOTOR_TIMEOUT_MS -> both motors stop
+// latency: FPGA raise JA4 for 100 us when it latch the frame data, interrupt on D2 save micros(),
+// when the frame is parsed and checked, latency_us = now - strobe time
+// wifi/MQTT: network and broker are in secrets.h (copy secrets.example.h, it is git-ignored)
+// board always open its own access point "CubeSat-FPGA" (password "cubesat123", page at http://192.168.4.1)
+// MQTT topics: ccen408/cubesat/telemetry (JSON, 2 Hz), ccen408/cubesat/status (retained online/offline)
+// USB serial: 'L' = log line per frame (F,frame_count,latency_us,frames_ok,crc_errors,header_errors,lost_frames),
+// used by tools/loss_test.py. 'A' = "slow scope" of A0 (DAC RC node) at 1 kHz, lines A,micros,millivolts
 #include <WiFi.h>
 #include <WebServer.h>
 #include <PubSubClient.h>
@@ -50,7 +27,7 @@
 #include "secrets.h"
 #endif
 #ifndef WIFI_SSID
-#define WIFI_SSID ""            // "" = only the board's own access point, no MQTT
+#define WIFI_SSID ""            // "" = only own access point, no MQTT
 #define WIFI_PASS ""
 #endif
 #ifndef MQTT_HOST
@@ -60,28 +37,28 @@
 #define MQTT_PORT 1883
 #endif
 
-// ---------------------------------------------------------------- settings
+// settings
 const char *AP_SSID   = "CubeSat-FPGA";
-const char *AP_PASS   = "cubesat123";    // at least 8 characters
+const char *AP_PASS   = "cubesat123";    // min 8 characters
 const char *TOPIC     = "ccen408/cubesat/telemetry";
 const char *TOPIC_ST  = "ccen408/cubesat/status";
-const uint32_t FPGA_BAUD = 460800;     // FPGA UART: 66-byte frame in 1.43 ms
-const uint32_t MQTT_PERIOD_MS = 500;     // 2 Hz (brief: at least 1 Hz)
+const uint32_t FPGA_BAUD = 460800;     // FPGA UART, 66 byte frame take 1.43 ms
+const uint32_t MQTT_PERIOD_MS = 500;     // 2 Hz (brief say at least 1 Hz)
 const int PIN_STROBE = D2;
-const int PIN_DEBUG  = D3;               // high ~1 ms after each good frame (scope: JA4 -> D3 = latency)
+const int PIN_DEBUG  = D3;               // high ~1 ms after each good frame (scope JA4 -> D3 = latency)
 
 // motor driver pins and PWM
 const int PIN_A_IA = D9, PIN_A_IB = D8;    // L9110 motor A inputs
 const int PIN_B_IA = D4, PIN_B_IB = D5;    // L9110 motor B inputs
-const uint32_t PWM_HZ   = 2000;    // 2 kHz: the L9110S switches too slowly for 20 kHz (lost torque, heat)
-const int      PWM_BITS = 10;      // duty 0..1023 (cmd 0..4095 is divided by 4)
+const uint32_t PWM_HZ   = 2000;    // 2 kHz, the L9110S switch too slow for 20 kHz (lost torque, heat)
+const int      PWM_BITS = 10;      // duty 0..1023 (cmd 0..4095 divided by 4)
 const uint32_t MAX_DUTY = 818;     // 80 % of 1023 (USB-C 5 V module)
-const uint32_t MIN_DUTY = 614;     // 60 %: the self-test duty that starts the motors in the cube (45 % was not enough)
-const int      CMD_DEADBAND = 40;  // |cmd| below this = wheel off (about 0.3 deg at Kp = 128/deg)
-const uint32_t TEST_DUTY = 818;    // 80 %: motor self-test (Serial 'M')
+const uint32_t MIN_DUTY = 614;     // 60 %, under this the motors dont start in the cube (45 % was not enough)
+const int      CMD_DEADBAND = 40;  // |cmd| under this = wheel off (about 0.3 deg at Kp = 128/deg)
+const uint32_t TEST_DUTY = 818;    // 80 %, motor self test (Serial 'M')
 const uint32_t MOTOR_TIMEOUT_MS = 200;
 
-// ---------------------------------------------------------------- frame words
+// frame words
 enum Word {
   W_AX, W_AY, W_AZ, W_TEMP, W_GX, W_GY, W_GZ, W_MX, W_MY, W_MZ, W_LIGHT,
   W_ROLL, W_PITCH, W_YAW, W_ACC_ROLL, W_ACC_PITCH, W_MAG_YAW,
@@ -89,7 +66,7 @@ enum Word {
   W_LIGHT_RAW, W_DAC, W_DAC_MEAS, W_XADC_RATE, W_DAC_RATE, W_STATUS2, W_CONV_RATE, W_INJ
 };
 
-// ---------------------------------------------------------------- shared state
+// shared state
 struct Snapshot {
   int16_t  words[FP_N_WORDS];
   bool     haveFrame;
@@ -109,11 +86,11 @@ Snapshot snapshot() {                     // consistent copy for loop()
   return s;
 }
 
-// ---------------------------------------------------------------- latency strobe
+// latency strobe
 volatile uint32_t strobeUs = 0;
 void IRAM_ATTR onStrobe() { strobeUs = micros(); }
 
-// ---------------------------------------------------------------- motors
+// motors
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
 void pwmSetup(int pin, int channel) { ledcAttach(pin, PWM_HZ, PWM_BITS); }
 void pwmWrite(int pin, int channel, uint32_t duty) { ledcWrite(pin, duty); }
@@ -122,8 +99,8 @@ void pwmSetup(int pin, int channel) { ledcSetup(channel, PWM_HZ, PWM_BITS); ledc
 void pwmWrite(int pin, int channel, uint32_t duty) { ledcWrite(channel, duty); }
 #endif
 
-// Static-friction compensation: |cmd| 40..4095 maps to MIN_DUTY..MAX_DUTY, so a small
-// error still gives a duty that actually turns the geared motor (slowly).
+// static friction compensation: |cmd| 40..4095 go to MIN_DUTY..MAX_DUTY, so a small
+// error still give a duty that really turn the motor (slowly)
 uint32_t dutyOf(int16_t cmd) {
   int mag = cmd < 0 ? -cmd : cmd;
   if (mag > 4095) mag = 4095;
@@ -131,10 +108,10 @@ uint32_t dutyOf(int16_t cmd) {
   return MIN_DUTY + (uint32_t)(mag - CMD_DEADBAND) * (MAX_DUTY - MIN_DUTY) / (4095 - CMD_DEADBAND);
 }
 
-// Motor self-test (Serial 'M'): A forward, A backward, B forward, B backward, 1.5 s each
-// at TEST_DUTY, independent of the FPGA. Checks driver wiring and motor power.
-volatile uint32_t motorTestStart = 0;   // millis() when started, 0 = off
-bool motorTestStep() {                  // called by uartTask; true while the test owns the motors
+// motor self test (Serial 'M'): A forward, A backward, B forward, B backward, 1.5 s each
+// at TEST_DUTY, without the FPGA. checks the driver wiring and motor power
+volatile uint32_t motorTestStart = 0;   // millis() when it start, 0 = off
+bool motorTestStep() {                  // called by uartTask, true while the test use the motors
   if (!motorTestStart) return false;
   uint32_t t = millis() - motorTestStart;
   int step = t / 1500;
@@ -146,7 +123,7 @@ bool motorTestStep() {                  // called by uartTask; true while the te
   return true;
 }
 
-// One wheel: cmd > 0 -> PWM on IA ("forward"); cmd < 0 -> PWM on IB; else coast.
+// one wheel: cmd > 0 -> PWM on IA ("forward"), cmd < 0 -> PWM on IB, else coast
 void driveWheel(int ia, int chA, int ib, int chB, int16_t cmd, bool enabled) {
   if (!enabled) cmd = 0;
   uint32_t duty = dutyOf(cmd);
@@ -169,10 +146,10 @@ bool motorsUpdate(const int16_t *w, bool fresh) {
   return enA || enB;
 }
 
-// ---------------------------------------------------------------- UART task
+// UART task
 FrameParser parser;
 TaskHandle_t uartTaskHandle = nullptr;
-void onUartData() { if (uartTaskHandle) xTaskNotifyGive(uartTaskHandle); }   // UART driver: data arrived
+void onUartData() { if (uartTaskHandle) xTaskNotifyGive(uartTaskHandle); }   // UART driver: data came
 
 struct LogRec { uint16_t count; uint32_t lat, ok, crc, hdr, lost; };
 const int LOG_N = 64;
@@ -187,10 +164,10 @@ void uartTask(void *) {
   for (;;) {
     while (Serial1.available()) {
       if (!parser.feed((uint8_t)Serial1.read())) continue;
-      // ---- a good frame
+      // good frame
       uint32_t now = micros();
       uint32_t lat = now - strobeUs;
-      if (lat > 20000) lat = 0;              // no strobe wired / missed: 0 = unknown
+      if (lat > 20000) lat = 0;              // no strobe wired or missed, 0 = unknown
       if (lat) { if (lat < latMin) latMin = lat; if (lat > latMax) latMax = lat; }
       digitalWrite(PIN_DEBUG, HIGH);
       lastGoodMs = millis(); have = true; nThisSecond++;
@@ -203,19 +180,19 @@ void uartTask(void *) {
       shared.lostFrames = parser.lost_frames; shared.restarts = parser.restarts;
       shared.motorsOn = motorsOn;
       portEXIT_CRITICAL(&lock);
-      if (frameLog) {                       // printed by loop(), so USB never delays parsing
+      if (frameLog) {                       // loop() print it, so USB never delay the parsing
         LogRec &r = logBuf[logHead % LOG_N];
         r = {(uint16_t)parser.words[W_COUNT], lat, parser.frames_ok, parser.crc_errors,
              parser.header_errors, parser.lost_frames};
         logHead++;
       }
     }
-    // error counters also change without a good frame
+    // error counters change also without a good frame
     portENTER_CRITICAL(&lock);
     shared.crcErrors = parser.crc_errors; shared.headerErrors = parser.header_errors;
     shared.bytesSkipped = parser.bytes_skipped;
     portEXIT_CRITICAL(&lock);
-    // FPGA went silent (unplugged, reprogrammed, reset): stop the wheels
+    // FPGA is silent (unplugged, reprogrammed, reset): stop the wheels
     if (motorsOn && (!have || millis() - lastGoodMs >= MOTOR_TIMEOUT_MS)) {
       motorsOn = motorsUpdate(parser.words, false);
       portENTER_CRITICAL(&lock); shared.motorsOn = false; portEXIT_CRITICAL(&lock);
@@ -228,15 +205,15 @@ void uartTask(void *) {
       shared.frameRate = rate; shared.latMinUs = latMinShown; shared.latMaxUs = latMaxShown;
       portEXIT_CRITICAL(&lock);
     }
-    ulTaskNotifyTake(pdTRUE, 1);            // woken by onReceive (or after 1 ms for the watchdog)
+    ulTaskNotifyTake(pdTRUE, 1);            // wake by onReceive (or after 1 ms for the watchdog)
     digitalWrite(PIN_DEBUG, LOW);
   }
 }
 
-// ---------------------------------------------------------------- slow scope (A0, 1 kHz)
-// Burst mode (Serial 'B'): 10 000 samples of A0 at 10 kS/s into RAM, then dumped as
-//   S,<period_us>,<n>  followed by one millivolt value per line, then E
-// (sampling first and printing afterwards keeps the 100 us spacing exact).
+// slow scope (A0, 1 kHz)
+// burst mode (Serial 'B'): 10 000 samples of A0 at 10 kS/s into RAM, then print
+//   S,<period_us>,<n> then one millivolt value per line, then E
+// (sample first and print after, so the 100 us spacing is exact)
 volatile bool burstReq = false;
 const int BURST_N = 10000, BURST_US = 100;
 uint16_t burstBuf[BURST_N];
@@ -259,25 +236,25 @@ void scopeTask(void *) {
       next = xTaskGetTickCount();
     }
     if (!scopeOn) continue;
-    uint32_t mv = analogReadMilliVolts(PIN_SCOPE);  // calibrated by the ESP32 core
+    uint32_t mv = analogReadMilliVolts(PIN_SCOPE);  // calibrated by ESP32 core
     Serial.printf("A,%lu,%lu\n", (unsigned long)micros(), (unsigned long)mv);
   }
 }
 
-// ---------------------------------------------------------------- JSON (web + MQTT)
+// JSON (web + MQTT)
 WiFiClient   net;
 PubSubClient mqtt(net);
 uint32_t     mqttSeq = 0, mqttFails = 0;
 
-// ---------------------------------------------------------------- sun sensor -> orbit position
-// The FPGA's SUN/ECLIPSE FSM (status2 bit 2) says whether the Sun is visible. In orbit the
-// satellite enters the Earth's shadow once per revolution, so the timing of the transitions
-// tells where we are: sunrise = leaving the shadow, sunset = entering it.
-//   period   = last sunlit time + last eclipse time
-//   phase    = time since the last sunrise / period  (0 deg = sunrise, Sun-relative)
+// sun sensor -> orbit position
+// FPGA SUN/ECLIPSE FSM (status2 bit 2) tell if the sun is visible. in orbit the satellite
+// enter the earth shadow once every revolution, so from the time of the transitions we know the position:
+// sunrise = leave the shadow, sunset = enter it
+//   period = last sunlit time + last eclipse time
+//   phase = time since last sunrise / period (0 deg = sunrise)
 //   sunlit fraction = sunlit time / period
-// (A 400 km LEO orbit: ~92 min period, ~36 min eclipse. The demo compresses an "orbit"
-//  into seconds: covering the LDR = the Earth's shadow.)
+// (400 km LEO orbit: ~92 min period, ~36 min eclipse. in the demo an "orbit" is only seconds,
+//  cover the LDR = earth shadow)
 struct Orbit {
   bool     known = false, sun = false;
   uint32_t tChange = 0, tSunrise = 0, sunMs = 0, eclMs = 0, orbits = 0;
@@ -297,7 +274,7 @@ int buildJson(char *out, size_t n, const Snapshot &s) {
   auto deg = [](int16_t v) { return v / 128.0f; };
   const int16_t *w = s.words;
   uint16_t st = (uint16_t)w[W_STATUS], st2 = (uint16_t)w[W_STATUS2];
-  float orbitState  = orbit.known ? (millis() - orbit.tChange) / 1000.0f : 0;     // time in the current state
+  float orbitState  = orbit.known ? (millis() - orbit.tChange) / 1000.0f : 0;     // time in current state
   float orbitPeriod = (orbit.sunMs && orbit.eclMs) ? (orbit.sunMs + orbit.eclMs) / 1000.0f : 0;
   float orbitPhase  = -1, orbitSunPct = -1;
   if (orbitPeriod > 0 && orbit.orbits) {
@@ -347,7 +324,7 @@ int buildJson(char *out, size_t n, const Snapshot &s) {
     (unsigned long)orbit.orbits);
 }
 
-// ---------------------------------------------------------------- web
+// web
 WebServer server(80);
 void handleRoot() { server.send_P(200, "text/html", DASHBOARD_HTML); }
 void handleData() {
@@ -358,7 +335,7 @@ void handleData() {
   server.send(200, "application/json", json);
 }
 
-// ---------------------------------------------------------------- Wi-Fi + MQTT
+// wi-Fi + MQTT
 void startWifi() {
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(AP_SSID, AP_PASS);
@@ -366,8 +343,8 @@ void startWifi() {
                 WiFi.softAPIP().toString().c_str());
   if (strlen(WIFI_SSID) > 0) {
     WiFi.setAutoReconnect(true);
-    WiFi.setSleep(false);                  // no modem sleep: otherwise packets wait for the next beacon (bunched MQTT)
-    WiFi.begin(WIFI_SSID, WIFI_PASS);      // does not wait: loop() reports when it is connected
+    WiFi.setSleep(false);                  // no modem sleep, if not the packets wait for next beacon (MQTT come in bunches)
+    WiFi.begin(WIFI_SSID, WIFI_PASS);      // dont wait, loop() report when connected
     Serial.printf("Joining Wi-Fi \"%s\" in the background\n", WIFI_SSID);
   }
 }
@@ -377,8 +354,8 @@ void mqttService() {
   if (WiFi.status() != WL_CONNECTED) return;
   if (mqtt.connected()) { mqtt.loop(); return; }
   if (millis() < mqttNextTry) return;
-  // blocking for at most the socket timeout, but only in loop(): the UART task keeps running
-  net.setNoDelay(true);                    // send each publish at once (no Nagle buffering)
+  // can block max the socket timeout, but only in loop(), the UART task keep running
+  net.setNoDelay(true);                    // send each publish at once (no Nagle)
   if (mqtt.connect("cubesat-esp32", TOPIC_ST, 0, true, "offline")) {
     mqtt.publish(TOPIC_ST, "online", true);
     Serial.printf("MQTT connected to %s:%d\n", MQTT_HOST, MQTT_PORT);
@@ -391,7 +368,7 @@ void mqttService() {
   }
 }
 
-// ---------------------------------------------------------------- main
+// main
 void setup() {
   Serial.begin(115200);
   motorsSetup();                                  // driver pins low = motors off
@@ -399,11 +376,11 @@ void setup() {
   pinMode(PIN_DEBUG, OUTPUT);
   attachInterrupt(digitalPinToInterrupt(PIN_STROBE), onStrobe, RISING);
   Serial1.setRxBufferSize(1024);
-  Serial1.begin(FPGA_BAUD, SERIAL_8N1, D0, D1);   // RX = D0 (from FPGA), TX = D1 unused
-  Serial1.setRxTimeout(1);                        // hand bytes over after 1 idle symbol (default ~10): lower latency
-  xTaskCreatePinnedToCore(uartTask, "uart", 6144, nullptr, 3, &uartTaskHandle, 1);   // start reading at once
+  Serial1.begin(FPGA_BAUD, SERIAL_8N1, D0, D1);   // RX = D0 (from FPGA), TX = D1 not used
+  Serial1.setRxTimeout(1);                        // give bytes after 1 idle symbol (default ~10), less latency
+  xTaskCreatePinnedToCore(uartTask, "uart", 6144, nullptr, 3, &uartTaskHandle, 1);   // start reading now
   Serial1.onReceive(onUartData);
-  analogSetPinAttenuation(PIN_SCOPE, ADC_0db);       // 0 .. ~0.95 V range: the RC node is 0 .. 0.825 V
+  analogSetPinAttenuation(PIN_SCOPE, ADC_0db);       // 0 .. ~0.95 V range, RC node is 0 .. 0.825 V
   xTaskCreatePinnedToCore(scopeTask, "scope", 3072, nullptr, 2, nullptr, 0);
   delay(500);
   Serial.println("\nCubeSat telemetry bridge (CRC-8 frames, MQTT)");
@@ -421,8 +398,8 @@ void loop() {
   { Snapshot o = snapshot(); if (o.haveFrame) orbitUpdate((o.words[W_STATUS2] >> 2) & 1); }
   mqttService();
 
-  while (logTail != logHead) {                     // per-frame log lines queued by uartTask
-    if (logHead - logTail > LOG_N) logTail = logHead - LOG_N;   // overrun: skip the oldest
+  while (logTail != logHead) {                     // log lines per frame from uartTask
+    if (logHead - logTail > LOG_N) logTail = logHead - LOG_N;   // overrun, skip the oldest
     LogRec r = logBuf[logTail % LOG_N];
     logTail++;
     Serial.printf("F,%u,%lu,%lu,%lu,%lu,%lu\n", r.count, (unsigned long)r.lat, (unsigned long)r.ok,

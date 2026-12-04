@@ -1,18 +1,8 @@
-// ============================================================================
-// pwm_dac: 12-bit PWM "DAC" (replaces the Pmod DA2, approved by the instructor).
-//
-//   pwm = 1 while counter < duty,   counter = 0 .. 4095 free running
-//   -> PWM frequency = CLK / 4096 = 6.1 kHz at 25 MHz
-//   -> average voltage = 3.3 V * code / 4096 (0 .. 3.299 V)
-// An RC low-pass filter outside the FPGA turns the PWM into a DC voltage
-// (see docs/hardware.md: 30k / 10k divider + 10 uF, full scale 0.825 V, so the
-// XADC can read it back on VAUX10).
-//
-// A new code is accepted on in_valid at any time but only copied into `duty`
-// when the counter wraps, so a PWM period is never cut short (no glitches).
-// Codes are UQ12.0, 0..4095, already bounded by the 12-bit port.
-// `update` pulses when a new code takes effect.
-// ============================================================================
+// 12 bit PWM "DAC" (instead of Pmod DA2, the instructor approved this)
+// pwm = 1 while counter < duty, counter free run 0..4095 -> 6.1 kHz at 25 MHz
+// average voltage = 3.3 V * code/4096. RC filter outside the FPGA make it DC (see docs/hardware.md)
+// new code can come any time on in_valid but we copy it to duty only when counter wrap,
+// so the PWM period is never cut (no glitch). update pulse when new code start to work
 module pwm_dac #(
     parameter int W = 12
 ) (
@@ -32,12 +22,12 @@ module pwm_dac #(
       cnt    <= cnt + 1'b1;
       update <= 1'b0;
       if (in_valid) begin pending <= code; have_new <= 1'b1; end
-      if (&cnt && (have_new || in_valid)) begin            // end of period: load the new duty
+      if (&cnt && (have_new || in_valid)) begin            // end of period, load new duty
         duty     <= in_valid ? code : pending;
         have_new <= 1'b0;
         update   <= 1'b1;
       end
-      pwm <= (cnt < duty);                                  // registered output, no glitches
+      pwm <= (cnt < duty);                                  // registered output, no glitch
     end
   end
 endmodule

@@ -1,11 +1,9 @@
-# ============================================================================
-# Build the bitstream from the command line (Ubuntu or Windows):
-#   vivado -mode batch -source vivado/build.tcl                       # whole CubeSat design
-#   vivado -mode batch -source vivado/build.tcl -tclargs step1        # Step 1 UART link test
-#   vivado -mode batch -source vivado/build.tcl -tclargs cubesat xc7a50ticsg324-1L   # Nexys A7-50T
-# Result: vivado/build_<design>/<design>.runs/impl_1/<top>.bit
-# Or open the project in the GUI afterwards: vivado vivado/build_<design>/<design>.xpr
-# ============================================================================
+# build the bitstream from command line (Ubuntu or Windows)
+#   vivado -mode batch -source vivado/build.tcl                      (whole CubeSat design)
+#   vivado -mode batch -source vivado/build.tcl -tclargs step1       (step 1 UART link test)
+#   vivado -mode batch -source vivado/build.tcl -tclargs cubesat xc7a50ticsg324-1L   (Nexys A7-50T)
+# result: vivado/build_<design>/<design>.runs/impl_1/<top>.bit
+# or open the project in GUI: vivado vivado/build_<design>/<design>.xpr
 set root   [file normalize [file join [file dirname [info script]] ..]]
 set design [expr {[llength $argv] > 0 ? [lindex $argv 0] : "cubesat"}]
 set part   [expr {[llength $argv] > 1 ? [lindex $argv 1] : "xc7a100tcsg324-1"}]
