@@ -1,43 +1,26 @@
-// ============================================================================
-// fault_monitor: cross-checks the sensors and decides what can be trusted.
-//
-// Evaluated once per IMU sample (sample_valid, 200 Hz) except the stale check.
-//
-//  flag          condition                                   policy (cubesat_core)
-//  ------------  ------------------------------------------  -------------------------------
-//  shake         |a| outside 0.60 .. 1.30 g                   accel correction skipped:
-//                (our sensor reads 0.86 g at rest)            roll/pitch from the gyro only
-//  acc_disagree  |acc_roll - roll| or |acc_pitch - pitch|     wheels off (attitude not
-//                > DIS_HI for N_SET samples in a row,          trustworthy)
-//                cleared after N_CLR samples < DIS_LO.
-//                Not evaluated while shaking (then the
-//                accelerometer is expected to disagree).
-//  mag_fault     magnetometer did not ACK, or |m|^2 outside   yaw from the gyro only
-//                1000 .. 5000 counts (lab: 2340; magnet/motor)
-//  imu_fault     MPU did not ACK, or no new IMU sample for    wheels off
-//                STALE_MS
-//
-// Fixed point: angles Q16.16 degrees; |a|^2 and |m|^2 are unsigned 32-bit sums
-// of raw int16 squares (16384 = 1 g -> 1 g^2 = 268 435 456). No overflow:
-// 3 * 32768^2 = 3.2e9 < 2^32.
-// ============================================================================
+// cross check the sensors and decide which one we can trust, checked every imu sample (200 Hz)
+// shake        : |a| out of 0.60 .. 1.30 g (our sensor give 0.86 g at rest) -> no accel correction
+// acc_disagree : accel angle vs filter angle differ > DIS_HI for N_SET samples -> wheels off
+// mag_fault    : mag no ACK or |m|^2 out of range (lab is 2340 counts) -> yaw from gyro only
+// imu_fault    : mpu no ACK or no new sample for STALE_MS -> wheels off
+// angles are Q16.16, a2 and m2 are sum of squares of raw int16 (fits in 32 bit, 3*32768^2 < 2^32)
 module fault_monitor #(
     parameter int CLK_HZ   = 25_000_000,
     parameter int DIS_HI   = 10,                 // degrees
     parameter int DIS_LO   = 5,                  // degrees
     parameter int N_SET    = 40,                 // samples (200 ms at 200 Hz)
     parameter int N_CLR    = 40,
-    // our MPU6500 reads |a| = 0.86 g at rest, so the band is not centred on 1 g
+    // MPU6500 gives 0.86 g at rest so the band is not around 1 g
     parameter longint ACC_LO2 = 96_636_764,      // (0.60 g)^2
     parameter longint ACC_HI2 = 453_655_921,     // (1.30 g)^2
-    // QMC5883P on our board: |m| ~ 2340 counts in the lab
-    parameter longint MAG_LO2 = 1_000_000,       // |m| < 1000 counts: sensor broken / saturated
-    parameter longint MAG_HI2 = 25_000_000,      // |m| > 5000 counts: magnet or motor nearby
+    // QMC5883P is around 2340 counts here in the lab
+    parameter longint MAG_LO2 = 1_000_000,       // |m| < 1000 counts = sensor broken
+    parameter longint MAG_HI2 = 25_000_000,      // |m| > 5000 counts = magnet or motor near
     parameter int STALE_MS = 50
 ) (
     input  logic               clk, reset,
-    input  logic               sample_valid,             // new raw IMU sample (sensor_reader)
-    input  logic               att_valid,                // filter finished this sample
+    input  logic               sample_valid,             // new raw imu sample
+    input  logic               att_valid,                // filter done with this sample
     input  logic signed [15:0] ax, ay, az, mx, my, mz,
     input  logic               mpu_ok, mag_ok,
     input  logic signed [31:0] roll, pitch, acc_roll, acc_pitch,   // Q16.16 deg
@@ -55,7 +38,7 @@ module fault_monitor #(
     return a[31] ? 32'(-a) : 32'(a);
   endfunction
 
-  // ---------------------------------------------------------------- magnitudes (registered)
+  // magnitudes (registered)
   logic [31:0] a2, m2;
   always_ff @(posedge clk) begin
     if (reset) begin a2 <= 32'd268_435_456; m2 <= 32'd25_000_000; end
@@ -65,7 +48,7 @@ module fault_monitor #(
     end
   end
 
-  // ---------------------------------------------------------------- angle disagreement
+  // angle disagreement
   logic [31:0] d_roll, d_pitch;
   logic        over_hi, under_lo;
   assign d_roll   = abs32(wrap180(acc_roll  - roll));
@@ -76,7 +59,7 @@ module fault_monitor #(
   localparam int CW = $clog2((N_SET > N_CLR ? N_SET : N_CLR) + 1);
   logic [CW-1:0] n_hi, n_lo;
 
-  // ---------------------------------------------------------------- stale IMU
+  // stale imu counter
   localparam int STALE_CLKS = CLK_HZ / 1000 * STALE_MS;
   logic [$clog2(STALE_CLKS+1)-1:0] since;
   logic stale;
@@ -87,7 +70,7 @@ module fault_monitor #(
       shake <= 1'b0; acc_disagree <= 1'b0; mag_fault <= 1'b0; imu_fault <= 1'b0;
       n_hi <= '0; n_lo <= '0; since <= '0;
     end else begin
-      // stale check runs every clock
+      // stale check run every clock
       if (sample_valid) since <= '0;
       else if (!stale)  since <= since + 1'b1;
       imu_fault <= !mpu_ok || stale;
@@ -98,7 +81,7 @@ module fault_monitor #(
       end
 
       if (att_valid) begin
-        if (shake) begin                         // accelerometer unreliable: hold the flag as it is
+        if (shake) begin                         // accel not reliable, keep the flag like it is
           n_hi <= '0; n_lo <= '0;
         end else if (!acc_disagree) begin
           n_lo <= '0;

@@ -1,27 +1,11 @@
 `timescale 1ns/1ps
-// ============================================================================
-// Self-checking testbench for uart_transmitter
-// (your baud generator + your uart_tx, wrapped in one module).
-//
-// What it does:
-//   1. Sends N_BYTES test bytes into the transmitter using valid/ready.
-//      Before each byte it waits a DIFFERENT number of clocks, so every byte
-//      starts at a different point relative to the free-running baud tick.
-//   2. A model of a real UART receiver (like the one inside the Arduino)
-//      watches the tx line: it finds the falling edge of the start bit,
-//      then samples the line in the MIDDLE of every bit.
-//   3. It also measures how long the start bit really lasted.
-//   4. Prints OK / ERROR per byte and PASS / FAIL at the end.
-//
-// Interface it expects (you write this wrapper):
-//   module uart_transmitter #(parameter int CLK_HZ, parameter int BAUD) (
-//     input  logic       clk, reset,   // reset is active-high
-//     input  logic [7:0] data,
-//     input  logic       valid,        // "I have a byte for you"
-//     output logic       ready,        // "I can take a byte now"
-//     output logic       tx            // serial line, idles high
-//   );
-// ============================================================================
+// self checking testbench for uart_transmitter (our baud generator + our uart_tx in one module)
+// 1. send N_BYTES test bytes with valid/ready, before each byte wait a different number of clocks
+//    so every byte start at different point of the free running baud tick
+// 2. a model of real UART receiver (like in the Arduino) watch tx: find falling edge of start bit then sample in the MIDDLE of every bit
+// 3. also measure how long the start bit really was
+// 4. print OK / ERROR for each byte and PASS / FAIL at the end
+// the wrapper module have: clk, reset (active high), data[7:0], valid, ready, tx (idle high)
 module tb_uart_transmitter;
 
   localparam int CLK_HZ   = 100_000_000;     // Nexys A7 clock
@@ -47,8 +31,8 @@ module tb_uart_transmitter;
     .tx   (tx)
   );
 
-  // Most bytes have bit0 = 1 on purpose: then the start bit (0) is followed
-  // by a 1, so we can measure exactly how long the start bit lasted.
+  // most bytes have bit0 = 1 on purpose, so start bit (0) is followed by 1 and we can
+  // measure exactly how long the start bit was
   logic [7:0] test_bytes [N_BYTES] = '{
     8'h55, 8'hA5, 8'h01, 8'hFF, 8'h81, 8'h00,
     8'hAA, 8'h3C, 8'hC3, 8'h7F, 8'h80, 8'h0F
@@ -57,37 +41,32 @@ module tb_uart_transmitter;
   int rx_count = 0;
   int errors   = 0;
 
-  // Waveform for GTKWave (open tb_uart_transmitter.vcd)
+  // waveform for GTKWave (open tb_uart_transmitter.vcd)
   initial begin
     $dumpfile("tb_uart_transmitter.vcd");
     $dumpvars(0, tb_uart_transmitter);
   end
 
-  // --------------------------------------------------------------------------
-  // SENDER: plays the role of your future "frame sender" / top-level logic.
-  // Inputs are changed on the NEGATIVE clock edge so they are stable when the
-  // DUT samples them on the positive edge (avoids simulation races).
-  // --------------------------------------------------------------------------
+  // sender: act like the "frame sender" / top logic
+  // inputs change on the negative clock edge so they are stable when DUT sample on positive edge (no race)
   initial begin : sender
     repeat (10) @(negedge clk);
     reset = 1'b0;
     repeat (BIT_CLKS * 2) @(negedge clk);
 
     for (int i = 0; i < N_BYTES; i++) begin
-      while (!ready) @(negedge clk);           // wait until transmitter is free
-      repeat ((i * 137) % BIT_CLKS) @(negedge clk); // different idle gap each time
+      while (!ready) @(negedge clk);           // wait until transmitter free
+      repeat ((i * 137) % BIT_CLKS) @(negedge clk); // different gap every time
       data  = test_bytes[i];
       valid = 1'b1;
-      @(negedge clk);                          // DUT takes the byte on the posedge in between
+      @(negedge clk);                          // DUT take the byte on the posedge in between
       valid = 1'b0;
-      data  = ~test_bytes[i];                  // garbage: your uart_tx must have copied the byte
+      data  = ~test_bytes[i];                  // garbage, our uart_tx must already copy the byte
     end
   end
 
-  // --------------------------------------------------------------------------
-  // RECEIVER MODEL: what the Arduino's UART does in hardware.
-  // Sampled on the negative edge, i.e. half a clock after the DUT changes tx.
-  // --------------------------------------------------------------------------
+  // receiver model, what the Arduino UART do in hardware
+  // sample on negative edge = half clock after DUT change tx
   initial begin : receiver
     logic [7:0] got, expected;
     logic       start_mid, stop_bit;
@@ -98,11 +77,11 @@ module tb_uart_transmitter;
     wait (reset == 1'b0);
 
     while (rx_count < N_BYTES) begin
-      // 1) Wait for the line to go low = beginning of the start bit.
+      // 1) wait the line go low = start bit begin
       @(negedge clk);
       while (tx !== 1'b0) @(negedge clk);
 
-      // 2) Sample every clock for 9.5 bit times (up to the middle of the stop bit).
+      // 2) sample every clock for 9.5 bit times (until middle of stop bit)
       low_len   = 1;
       still_low = 1;
       start_mid = 1'bx;
@@ -120,7 +99,7 @@ module tb_uart_transmitter;
         if (c == BIT_CLKS / 2 + 9 * BIT_CLKS) stop_bit = tx; // middle of stop bit
       end
 
-      // 3) Check what we got.
+      // 3) check what we got
       expected    = test_bytes[rx_count];
       errors_before = errors;
 
@@ -156,9 +135,7 @@ module tb_uart_transmitter;
     $finish;
   end
 
-  // --------------------------------------------------------------------------
-  // TIMEOUT: if something hangs (e.g. ready never goes high), stop anyway.
-  // --------------------------------------------------------------------------
+  // timeout, if something hang (for example ready never go high) stop anyway
   initial begin : timeout
     repeat (BIT_CLKS * 12 * (N_BYTES + 4)) @(posedge clk);
     $display("FAIL: TIMEOUT after %0d bytes (is ready ever going high? is tx toggling?)", rx_count);

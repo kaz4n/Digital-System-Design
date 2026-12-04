@@ -1,14 +1,11 @@
 `timescale 1ns/1ps
-// ============================================================================
-// Testbench for dac_monitor (analog loop-back vs commanded code).
-// The "analog" loop-back is modelled as code x 0.658 + noise, optionally
-// delayed (RC lag), and then broken in different ways.
-//   1. healthy, 1 Hz triangle with 10 ms lag and +-20 LSB noise -> never flagged
-//   2. healthy, source switch (step 0 -> 4095) with 30 ms lag   -> never flagged
-//   3. wire unplugged (loop-back reads 0)                        -> flagged after exactly 100 samples
-//   4. wire back                                                 -> cleared after exactly 100 samples
-//   5. PWM stuck high (loop-back at full scale)                  -> flagged
-// ============================================================================
+// testbench for dac_monitor (analog loopback vs the code we send)
+// "analog" loopback is modeled as code*0.658 + noise, with delay (RC lag) sometimes, then we break it
+// 1. healthy, 1 Hz triangle 10 ms lag +-20 LSB noise -> never flagged
+// 2. healthy, source switch (step 0 -> 4095) 30 ms lag -> never flagged
+// 3. wire unplugged (loopback 0) -> flagged after exactly 100 samples
+// 4. wire back -> cleared after exactly 100 samples
+// 5. PWM stuck high (loopback full scale) -> flagged
 module tb_dacmon;
   logic clk = 0, reset = 1;
   always #5 clk = ~clk;

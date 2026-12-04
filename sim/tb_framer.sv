@@ -1,11 +1,8 @@
 `timescale 1ns/1ps
-// Testbench for telemetry_framer -> uart_transmitter.
-// Captures bytes at the handshake and checks the frame format + CRC-8.
-// CRC reference values come from tools/crc8.py (independent Python model):
-//   frame 1 -> 0x8A, frame 2 -> 0xEA; and CRC-8("123456789") = 0xF4.
-// Fault injection: inject_crc flips bit 0 of the first payload byte but keeps
-// the CRC of the true data (so a receiver must reject it); inject_sync sends
-// 0x54 instead of 0x55.
+// testbench for telemetry_framer -> uart_transmitter, capture the bytes at the handshake and check frame format + CRC-8
+// CRC reference values from tools/crc8.py (independent python model): frame 1 -> 0x8A, frame 2 -> 0xEA, CRC-8("123456789") = 0xF4
+// fault injection: inject_crc flip bit 0 of first payload byte but keep CRC of the true data (receiver must reject),
+// inject_sync send 0x54 instead of 0x55
 module tb_framer;
   logic clk = 0, reset = 1;
   always #5 clk = ~clk;
@@ -30,7 +27,7 @@ module tb_framer;
   endfunction
 
   int errors = 0;
-  // check a frame: sync, LEN, payload, CRC (computed here AND compared to the Python reference)
+  // check a frame: sync, LEN, payload, CRC (computed here and compared with the python reference)
   task automatic check_frame(input logic [N*16-1:0] w, input logic [7:0] ref_crc, input bit corrupted, input bit bad_sync);
     logic [7:0] c, rx_crc;
     if (got.size() != 2*N + 4) begin $display("ERROR frame length %0d", got.size()); errors++; return; end
@@ -42,7 +39,7 @@ module tb_framer;
       logic [7:0] exp_b = w[i*8 +: 8] ^ ((corrupted && i == 0) ? 8'h01 : 8'h00);
       if (got[3+i] != exp_b) begin $display("ERROR payload byte %0d: %h vs %h", i, got[3+i], exp_b); errors++; end
       c      = crc8(c, w[i*8 +: 8]);      // CRC of the true data
-      rx_crc = crc8(rx_crc, got[3+i]);    // what a receiver computes on the wire bytes
+      rx_crc = crc8(rx_crc, got[3+i]);    // what a receiver compute on the wire bytes
     end
     if (got[2*N+3] != c || c != ref_crc) begin
       $display("ERROR CRC sent %h, model %h, Python reference %h", got[2*N+3], c, ref_crc); errors++;
@@ -60,9 +57,9 @@ module tb_framer;
     words = w;
     @(negedge clk); send = 1; @(negedge clk); send = 0;
     inj_crc = 0; inj_sync = 0;
-    words = '0;                                   // changing input must not affect the frame
+    words = '0;                                   // input change must not touch the frame
     @(negedge clk); send = 1; @(negedge clk); send = 0;   // send while busy: ignored
-    wait (!busy); repeat (20000) @(posedge clk);  // let the UART finish the last byte
+    wait (!busy); repeat (20000) @(posedge clk);  // let UART finish the last byte
   endtask
 
   initial begin
@@ -70,7 +67,7 @@ module tb_framer;
     logic [7:0] c;
     repeat (5) @(posedge clk); reset = 0;
 
-    // CRC-8 check value of the standard
+    // standard check value of CRC-8
     c = 0; for (int i = 0; i < 9; i++) c = crc8(c, 8'h31 + 8'(i));
     if (c != 8'hF4) begin $display("ERROR crc8(123456789) = %h, expected F4", c); errors++; end
     else $display("ok    CRC-8 check value crc8(\"123456789\") = F4");
@@ -80,7 +77,7 @@ module tb_framer;
     send_frame(w1); check_frame(w1, 8'h8A, 0, 0);
     send_frame(w2); check_frame(w2, 8'hEA, 0, 0);
     inj_crc = 1;  send_frame(w1); check_frame(w1, 8'h8A, 1, 0);
-    send_frame(w1); check_frame(w1, 8'h8A, 0, 0);          // injection lasts one frame only
+    send_frame(w1); check_frame(w1, 8'h8A, 0, 0);          // injection is for one frame only
     inj_sync = 1; send_frame(w2); check_frame(w2, 8'hEA, 0, 1);
     $display("ok    inject_sync: second sync byte sent as 54");
     $display("--------------------------------------------");

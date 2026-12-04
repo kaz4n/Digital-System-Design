@@ -1,26 +1,17 @@
 `timescale 1ns/1ps
-// ============================================================================
-// Testbench for the DAC path:
-//   da2_driver  (Pmod DA2 serial timing, clamping)
-//   pwm_dac     (12-bit PWM, glitch-free update)
-//   dac_source  (source mapping, triangle, bounds)
-//
-// da2_driver checks, on every frame, with a receiver that behaves like the
-// DAC121S101 (shifts DIN on the FALLING edge of SCLK while SYNC is low):
-//   - exactly 16 falling edges per SYNC-low window
-//   - first 4 bits are 0 (normal mode), last 12 = expected (clamped) code
-//   - DIN never changes in the clock before a falling SCLK edge (setup)
-//   - SYNC falls while SCLK is high; SCLK period = 2 * HALF clocks
-//   - SYNC high time between frames >= 2 SCLK periods
-// Stimulus: step (0 -> 4095), ramp, out-of-range values (clamped), channel B
-// independent of channel A.
-// ============================================================================
+// testbench for the DAC path: da2_driver (Pmod DA2 timing, clamping), pwm_dac (12 bit PWM, update without glitch), dac_source (mapping, triangle, bounds)
+// da2_driver is checked every frame with a receiver like DAC121S101 (shift DIN on falling SCLK while SYNC low):
+// - exactly 16 falling edges in each SYNC low window
+// - first 4 bits are 0 (normal mode), last 12 = expected (clamped) code
+// - DIN never change on the clock before a falling SCLK edge (setup)
+// - SYNC fall while SCLK high, SCLK period = 2*HALF clocks, SYNC high between frames >= 2 SCLK periods
+// stimulus: step (0 -> 4095), ramp, out of range values (clamped), channel B independent from A
 module tb_dac;
   localparam int HALF = 2;
   logic clk = 0, reset = 1;
-  always #20 clk = ~clk;                   // 25 MHz, as on the board
+  always #20 clk = ~clk;                   // 25 MHz like the board
 
-  // ---------------------------------------------------------------- da2_driver
+  // da2_driver
   logic               in_valid = 0, in_ready, sync_n, dina, dinb, sclk;
   logic signed [15:0] va = 0, vb = 0;
   logic [11:0]        code_a, code_b;
@@ -28,7 +19,7 @@ module tb_dac;
                                  .sync_n, .dina, .dinb, .sclk, .code_a, .code_b);
 
   int errors = 0;
-  // DAC121S101 model: shift on falling SCLK while SYNC low, latch on SYNC rise
+  // DAC121S101 model, shift on falling SCLK while SYNC low and latch on SYNC rise
   logic [15:0] sr_a, sr_b, got_a, got_b;
   int          nfall = 0, frames = 0;
   always @(negedge sclk) if (!sync_n) begin sr_a = {sr_a[14:0], dina}; sr_b = {sr_b[14:0], dinb}; nfall++; end
@@ -38,7 +29,7 @@ module tb_dac;
     if (nfall != 16) begin $display("ERROR %0d SCLK falling edges in a frame (expected 16)", nfall); errors++; end
   end
 
-  // setup check: DIN must not change on the clock edge just before SCLK falls
+  // setup check, DIN must not change on the clock edge just before SCLK fall
   logic prev_dina, prev_sclk;
   always @(posedge clk) begin
     prev_dina <= dina; prev_sclk <= sclk;
@@ -47,7 +38,7 @@ module tb_dac;
     $display("ERROR DIN changed together with the falling SCLK edge"); errors++;
   end
 
-  // SCLK period and SYNC gap measurement
+  // measure SCLK period and SYNC gap
   realtime t_rise_prev = 0, t_sync_rise = 0, min_gap = 1e9, sclk_period = 0;
   always @(posedge sclk) if (!sync_n) begin
     if (t_rise_prev > 0) sclk_period = $realtime - t_rise_prev;
@@ -73,7 +64,7 @@ module tb_dac;
     end
   endtask
 
-  // ---------------------------------------------------------------- pwm_dac
+  // pwm_dac
   logic        p_valid = 0, pwm, p_update;
   logic [11:0] p_code = 0;
   pwm_dac u_pwm (.clk, .reset, .in_valid(p_valid), .code(p_code), .pwm, .update(p_update));
@@ -81,8 +72,8 @@ module tb_dac;
   task automatic pwm_check(input int code);
     int high = 0, edges = 0; logic prev;
     @(negedge clk); p_code = 12'(code); p_valid = 1; @(negedge clk); p_valid = 0;
-    @(posedge clk iff p_update);              // new duty loaded at the period boundary
-    @(posedge clk);                           // registered output lags one clock
+    @(posedge clk iff p_update);              // new duty load at the period boundary
+    @(posedge clk);                           // registered output is 1 clock late
     prev = pwm;
     for (int i = 0; i < 4096; i++) begin
       @(posedge clk); #1;
@@ -95,7 +86,7 @@ module tb_dac;
     end else $display("ok    pwm code %4d -> high %4d / 4096 clocks (%.3f V average)", code, high, 3.3 * high / 4096.0);
   endtask
 
-  // ---------------------------------------------------------------- dac_source
+  // dac_source
   logic               s_tick = 0, s_valid;
   logic [1:0]         s_sel = 3;
   logic signed [15:0] s_roll = 0;

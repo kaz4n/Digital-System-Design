@@ -1,17 +1,13 @@
 `timescale 1ns/1ps
-// ============================================================================
-// Testbench for fault_monitor (sensor fusion cross-checks + fault policy).
-//   1. healthy sensors                      -> no flags
-//   2. injected roll disagreement 15 deg    -> flag only after N_SET samples,
-//      30 samples (too short)               -> no flag
-//   3. disagreement back to 3 deg           -> flag clears after N_CLR samples;
-//      7 deg (between DIS_LO and DIS_HI)    -> flag stays (hysteresis)
-//   4. |a| = 2 g (shaking)                  -> shake flag; disagreement then ignored
-//   5. magnetometer: NACK, |m| too big      -> mag_fault
-//   6. MPU NACK, and samples stop (stale)   -> imu_fault
-//   7. noisy disagreement 7..13 deg         -> no spurious flag; 12..18 deg -> set once, no chatter
-// Runs with a 1 MHz clock and STALE_MS = 50 so the stale test is short.
-// ============================================================================
+// testbench for fault_monitor (sensor cross checks + fault policy)
+// 1. healthy sensors -> no flags
+// 2. roll disagreement 15 deg -> flag only after N_SET samples, 30 samples (too short) -> no flag
+// 3. disagreement back to 3 deg -> clear after N_CLR samples, 7 deg (between DIS_LO and DIS_HI) -> flag stay (hysteresis)
+// 4. |a| = 2 g (shaking) -> shake flag, disagreement ignored
+// 5. mag NACK, |m| too big -> mag_fault
+// 6. MPU NACK, and samples stop (stale) -> imu_fault
+// 7. noisy disagreement 7..13 deg -> no false flag, 12..18 deg -> set one time, no chatter
+// run with 1 MHz clock and STALE_MS = 50 so the stale test is short
 module tb_fault;
   localparam int CLK_HZ = 1_000_000;
   logic clk = 0, reset = 1;
@@ -35,7 +31,7 @@ module tb_fault;
     prev_dis <= acc_disagree;
   end
 
-  // one IMU sample: sample_valid, then (as the filter does) att_valid 3 clocks later
+  // one imu sample: sample_valid, then att_valid 3 clocks later (like the filter do)
   task automatic sample(input real d_roll_deg);
     acc_roll = 32'($rtoi(d_roll_deg * 65536.0));
     @(negedge clk); sv = 1; @(negedge clk); sv = 0;
@@ -97,7 +93,7 @@ module tb_fault;
     expect_eq("MPU NACK -> imu_fault", imu_fault, 1);
     mpu_ok = 1; sample(0.0);
     expect_eq("MPU back -> clears", imu_fault, 0);
-    repeat (40_000) @(posedge clk);       // 40 ms without a sample
+    repeat (40_000) @(posedge clk);       // 40 ms no sample
     expect_eq("40 ms without samples: not yet stale", imu_fault, 0);
     repeat (15_000) @(posedge clk);       // 55 ms
     expect_eq("55 ms without samples (> 50 ms): imu_fault", imu_fault, 1);

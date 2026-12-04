@@ -1,16 +1,10 @@
 `timescale 1ns/1ps
-// ============================================================================
-// Testbench for sensor_reader + i2c_master, using i2c_slave_model devices.
-//
-// Three separate I2C buses:
-//   bus A: MPU6050 + QMC5883L   (reader with MAG_TYPE = 0)  -> everything OK
-//   bus B: MPU6050 only          (MAG_TYPE = 1)             -> mag_ok must be 0
-//   bus C: HMC5883L only         (MAG_TYPE = 1)             -> mpu_ok must be 0,
-//                                                              HMC byte order checked
-//   bus D: MPU6050 + QMC5883P   (MAG_TYPE = 2)             -> 0x2C, data at 0x01
-// Checks: init registers were written, sensor values decoded correctly,
-// ok-flags correct.
-// ============================================================================
+// testbench for sensor_reader + i2c_master with i2c_slave_model devices, 4 separate I2C buses:
+// bus A: MPU6050 + QMC5883L (MAG_TYPE = 0) -> all OK
+// bus B: MPU6050 only (MAG_TYPE = 1) -> mag_ok must be 0
+// bus C: HMC5883L only (MAG_TYPE = 1) -> mpu_ok must be 0, HMC byte order checked
+// bus D: MPU6050 + QMC5883P (MAG_TYPE = 2) -> 0x2C, data at 0x01
+// we check: init registers written, sensor values decoded right, ok flags right
 module tb_sensor_reader;
 
   localparam int CLK_HZ = 100_000_000;
@@ -23,9 +17,9 @@ module tb_sensor_reader;
     else             $display("ok    %s", msg);
   endtask
 
-  // ---------------------------------------------------------------- bus A
+  // bus A
   logic a_scl_low, a_sda_low, a_mpu_low, a_mag_low;
-  wire  a_scl = ~a_scl_low;                                   // pull-up when nobody pulls low
+  wire  a_scl = ~a_scl_low;                                   // pull-up when nobody pull low
   wire  a_sda = ~(a_sda_low | a_mpu_low | a_mag_low);
   logic a_valid, a_mpu_ok, a_mag_ok;
   logic signed [15:0] a_ax, a_ay, a_az, a_gx, a_gy, a_gz, a_t, a_mx, a_my, a_mz;
@@ -37,7 +31,7 @@ module tb_sensor_reader;
   i2c_slave_model #(.ADDR(7'h68)) mpu_a (.scl(a_scl), .sda(a_sda), .sda_low(a_mpu_low));
   i2c_slave_model #(.ADDR(7'h0D)) qmc_a (.scl(a_scl), .sda(a_sda), .sda_low(a_mag_low));
 
-  // ---------------------------------------------------------------- bus B
+  // bus B
   logic b_scl_low, b_sda_low, b_mpu_low;
   wire  b_scl = ~b_scl_low;
   wire  b_sda = ~(b_sda_low | b_mpu_low);
@@ -50,7 +44,7 @@ module tb_sensor_reader;
     .temp(b_t), .mx(b_mx), .my(b_my), .mz(b_mz), .mpu_ok(b_mpu_ok), .mag_ok(b_mag_ok));
   i2c_slave_model #(.ADDR(7'h68)) mpu_b (.scl(b_scl), .sda(b_sda), .sda_low(b_mpu_low));
 
-  // ---------------------------------------------------------------- bus C
+  // bus C
   logic c_scl_low, c_sda_low, c_mag_low;
   wire  c_scl = ~c_scl_low;
   wire  c_sda = ~(c_sda_low | c_mag_low);
@@ -63,7 +57,7 @@ module tb_sensor_reader;
     .temp(c_t), .mx(c_mx), .my(c_my), .mz(c_mz), .mpu_ok(c_mpu_ok), .mag_ok(c_mag_ok));
   i2c_slave_model #(.ADDR(7'h1E)) hmc_c (.scl(c_scl), .sda(c_sda), .sda_low(c_mag_low));
 
-  // ---------------------------------------------------------------- bus D
+  // bus D
   logic d_scl_low, d_sda_low, d_mpu_low, d_mag_low;
   wire  d_scl = ~d_scl_low;
   wire  d_sda = ~(d_sda_low | d_mpu_low | d_mag_low);
@@ -77,15 +71,14 @@ module tb_sensor_reader;
   i2c_slave_model #(.ADDR(7'h68)) mpu_d (.scl(d_scl), .sda(d_sda), .sda_low(d_mpu_low));
   i2c_slave_model #(.ADDR(7'h2C)) qmcp_d (.scl(d_scl), .sda(d_sda), .sda_low(d_mag_low));
 
-  // ---------------------------------------------------------------- stimulus
-
+  // stimulus
   initial begin
     $dumpfile("tb_sensor_reader.vcd");
     $dumpvars(0, tb_sensor_reader);
   end
 
   initial begin
-    // MPU6050 register contents (big-endian), MPU starts asleep (0x6B = 0x40)
+    // MPU6050 register contents (big endian), MPU start sleeping (0x6B = 0x40)
     mpu_a.regs[8'h6B] = 8'h40;  mpu_b.regs[8'h6B] = 8'h40;
     {mpu_a.regs[8'h3B], mpu_a.regs[8'h3C]} = 16'h1234;   // ax
     {mpu_a.regs[8'h3D], mpu_a.regs[8'h3E]} = 16'hFF00;   // ay = -256
@@ -95,16 +88,16 @@ module tb_sensor_reader;
     {mpu_a.regs[8'h45], mpu_a.regs[8'h46]} = 16'hFF7D;   // gy = -131
     {mpu_a.regs[8'h47], mpu_a.regs[8'h48]} = 16'h7FFF;   // gz
     for (int i = 8'h3B; i <= 8'h48; i++) mpu_b.regs[i] = mpu_a.regs[i];
-    // QMC5883L: X,Y,Z little-endian at 0x00
+    // QMC5883L: X,Y,Z little endian at 0x00
     qmc_a.regs[0] = 8'h34; qmc_a.regs[1] = 8'h12;   // mx = 0x1234
     qmc_a.regs[2] = 8'hCE; qmc_a.regs[3] = 8'hFF;   // my = -50
     qmc_a.regs[4] = 8'h00; qmc_a.regs[5] = 8'h80;   // mz = -32768
-    // HMC5883L: X,Z,Y big-endian at 0x03
+    // HMC5883L: X,Z,Y big endian at 0x03
     {hmc_c.regs[3], hmc_c.regs[4]} = 16'h0101;      // mx
     {hmc_c.regs[5], hmc_c.regs[6]} = 16'h0202;      // mz
     {hmc_c.regs[7], hmc_c.regs[8]} = 16'h0303;      // my
 
-    // QMC5883P: X,Y,Z little-endian at 0x01
+    // QMC5883P: X,Y,Z little endian at 0x01
     qmcp_d.regs[1] = 8'h22; qmcp_d.regs[2] = 8'h11;   // mx = 0x1122
     qmcp_d.regs[3] = 8'h9C; qmcp_d.regs[4] = 8'hFF;   // my = -100
     qmcp_d.regs[5] = 8'h07; qmcp_d.regs[6] = 8'h00;   // mz = 7
@@ -113,7 +106,7 @@ module tb_sensor_reader;
     repeat (10) @(posedge clk);
     reset = 0;
 
-    // wait for the 2nd sample from each reader
+    // wait the 2nd sample from each reader
     fork
       begin repeat (2) @(posedge a_valid); end
       begin repeat (2) @(posedge b_valid); end

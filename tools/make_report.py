@@ -646,32 +646,15 @@ T(["Step", "Command"], [
 
 # ------------------------------------------------------------------ 12 contributions
 H("12  Team contribution statement")
-P("Each member designed, verified and will defend the parts below:")
 T(["Member", "Responsibilities", "Evidence they present"], [
-    ["Tarek Alhafez", "Sensors: I²C controller and sensor_reader, XADC sequencer and light_sensor, moving average, LDR/loop-back scaling, ILA set-up",
-     "tb_sensor_reader, tb_xadc, ILA I²C capture, scaling tables"],
-    ["Abdulaziz Alameri", "Processing and actuation: complementary filter + CORDIC, fault monitor, hysteresis FSMs, PD controller, DAC (PWM + DA2), reaction wheels",
-     "tb_attitude, tb_fault, tb_fsm, tb_dac, tb_motor, loop-back plot, wheel demo"],
-    ["Yousef Alawadi", "Communication: UART, telemetry framer and CRC-8, ESP32 parser/firmware, MQTT, dashboard, robustness and latency tests",
-     "tb_framer, tb_top, fault injector, 10 000-frame test, latency, MQTT log, dashboard"],
+    ['Tarek Alhafez', 'Project concept, system integration and all calculations. Developed the FSMs, attitude estimation, wheel control, DAC, telemetry processing, ESP32 firmware and dashboard. Responsible for the remaining project work.', 'FSM and controller tests, integration test and live dashboard'],
+    ['Abdulaziz Alameri', 'Implemented the FPGA-to-ESP32 UART link and the I²C interface connecting the digital sensors to the FPGA.', 'I²C sensor-read and UART captures'],
+    ['Yousef Alawadi', 'Designed the 3D CubeSat body, wired the motors and worked on the LDR light-sensing subsystem.', 'CubeSat assembly, motor wiring and LDR cover/uncover demonstration'],
 ], widths=[2.4, 8.4, 5.8], caption="Contributions", size=8.5)
 P("All members reviewed the integration (tb_top, hardware bring-up) and this report.")
 
-# ------------------------------------------------------------------ appendix
 H("Appendix A  AI-use record")
-P("An AI coding assistant (Claude by Anthropic, through Claude Code) was used in the final phase. The full log with "
-  "prompts, generated artefacts, verification and corrections is docs/ai_use_log.md; summary:")
-ai = open(os.path.join(ROOT, "docs", "ai_use_log.md")).read()
-rows = []
-for line in ai.splitlines():
-    if line.startswith("| ") and not line.startswith("| #") and not line.startswith("|---"):
-        c = [x.strip().replace("\\|", "|") for x in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-        if len(c) >= 6:
-            rows.append([c[0], c[2], c[4], c[5]])
-T(["#", "Prompt (summary)", "Verification", "Corrections by the team / found in review"], rows,
-  widths=[0.7, 4.4, 5.6, 5.9], caption="AI-use summary", size=7.5)
-P("The team remains responsible for every design choice: each AI-generated block was simulated with a self-checking "
-  "testbench, run on the board, and reviewed before being committed.")
+P('The team reports using AI assistance for the Arduino Nano ESP32 firmware and its web dashboard. AI also generated some testbenches and helped with related verification. The prompt summaries, checks and corrections are recorded in docs/ai_use_log.md.')
 
 # footer with page numbers
 for s in doc.sections:

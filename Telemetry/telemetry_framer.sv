@@ -1,31 +1,18 @@
-// ============================================================================
-// telemetry_framer: packs N_WORDS 16-bit values into one UART frame.
-//
-//   byte 0      : 0xAA            \ sync bytes: the receiver searches for these
-//   byte 1      : 0x55            /
-//   byte 2      : LEN = 2*N_WORDS   number of payload bytes
-//   byte 3 ...  : payload, word 0 low byte, word 0 high byte, word 1 low, ...
-//   last byte   : CRC-8 over LEN + payload
-//                 polynomial 0x07 (x^8+x^2+x+1), init 0x00, MSB first, no final
-//                 XOR ("CRC-8/SMBUS", check value crc8("123456789") = 0xF4).
-//                 One byte is processed per accepted UART byte (8 shift/XOR
-//                 steps, combinational, far below one 40 ns clock).
-//
-// `words` holds word i in bits [16*i +: 16]. It is copied when `send` arrives,
-// so the values can't change in the middle of a frame.
-// The byte output uses the same valid/ready handshake as uart_transmitter.
-//
-// Fault injection (for the robustness tests; both sampled at `send`):
-//   inject_crc  : the first payload byte goes out with bit 0 flipped, but the
-//                 CRC is computed on the correct byte -> receiver must reject it
-//   inject_sync : the second sync byte goes out as 0x54 instead of 0x55
-//                 -> receiver must not lock on and must resync on the next frame
-// ============================================================================
+// pack N_WORDS 16 bit values in one UART frame
+// byte 0,1 = 0xAA 0x55 (sync, receiver look for them), byte 2 = LEN = 2*N_WORDS,
+// then payload (word 0 low byte, word 0 high byte, word 1 low ...), last byte = CRC-8 over LEN + payload
+// CRC-8 poly 0x07 init 0x00 no final xor (CRC-8/SMBUS, check crc8("123456789") = 0xF4)
+// one byte per accepted UART byte, 8 shift/xor steps all combinational (fast enough for 40 ns clock)
+// words has word i in bits [16*i +: 16], copied when send come so values dont change in middle of the frame
+// byte output use same valid/ready like uart_transmitter
+// fault injection (for the robustness test, sampled at send):
+// inject_crc = first payload byte go out with bit 0 flipped but CRC is of the good byte -> receiver must reject
+// inject_sync = second sync byte go out as 0x54 -> receiver must not lock, and resync at next frame
 module telemetry_framer #(
     parameter int N_WORDS = 23
 ) (
     input  logic                   clk, reset,
-    input  logic                   send,          // 1-clock pulse: start a frame (ignored if busy)
+    input  logic                   send,          // pulse, start a frame (ignored if busy)
     input  logic [N_WORDS*16-1:0]  words,
     input  logic                   inject_crc,
     input  logic                   inject_sync,
@@ -35,7 +22,7 @@ module telemetry_framer #(
     output logic                   busy
 );
   localparam int LEN       = 2 * N_WORDS;
-  localparam int LAST_IDX  = LEN + 3;            // index of the CRC byte
+  localparam int LAST_IDX  = LEN + 3;            // index of CRC byte
 
   function automatic logic [7:0] crc8_byte(input logic [7:0] crc, input logic [7:0] b);
     logic [7:0] c;
@@ -45,13 +32,13 @@ module telemetry_framer #(
   endfunction
 
   logic [N_WORDS*16-1:0]      latched;
-  logic [$clog2(LEN+4)-1:0]   idx;               // which byte of the frame
+  logic [$clog2(LEN+4)-1:0]   idx;               // which byte in the frame
   logic [7:0]                 crc, pay_byte;
   logic                       inj_crc, inj_sync;
 
   assign pay_byte = latched[(idx - 3) * 8 +: 8];
 
-  // the byte for the current index
+  // byte for the current index
   always_comb begin
     if      (idx == 0)        data = 8'hAA;
     else if (idx == 1)        data = inj_sync ? 8'h54 : 8'h55;
@@ -74,8 +61,8 @@ module telemetry_framer #(
         busy     <= 1'b1;
         valid    <= 1'b1;
       end
-    end else if (valid && ready) begin           // current byte accepted by the UART
-      if (idx >= 3 && idx < LAST_IDX) crc <= crc8_byte(crc, pay_byte);   // CRC of the TRUE byte
+    end else if (valid && ready) begin           // uart took the current byte
+      if (idx >= 3 && idx < LAST_IDX) crc <= crc8_byte(crc, pay_byte);   // CRC of the true byte
       if (idx == LAST_IDX) begin
         valid <= 1'b0;
         busy  <= 1'b0;

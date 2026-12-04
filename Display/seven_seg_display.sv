@@ -1,25 +1,8 @@
-// ============================================================================
-// seven_seg_display: shows one value on the Nexys A7's 8-digit display.
-//
-// SW[15:13] picks the value; the left digit shows a letter saying which one:
-//
-//   SW15..13  letter  value                       example
-//   000       r       roll        (degrees, 0.1)  r    -12.5
-//   001       P       pitch       (degrees, 0.1)  P      3.0
-//   010       Y       yaw         (degrees, 0.1)  Y    145.2
-//   011       L       light       (0 .. 4095)     L     3860
-//   100       A       wheel A cmd (-4095..4095)   A    -320
-//   101       b       wheel B cmd (-4095..4095)   b      64
-//   110       t       target roll (degrees, 0.1)  t      2.3
-//   111       C       compass (magnetometer yaw)  C     87.1
-//
-// Angles come in Q9.7 (128 = 1 degree) and are shown with one decimal.
-// The shown value is refreshed 4 times per second so it is readable.
-//
-// Display hardware: 8 digits share the segment lines (CA..CG, DP, active low);
-// AN[i] = 0 switches digit i on. We light one digit at a time, ~1 kHz each,
-// fast enough that the eye sees all eight.
-// ============================================================================
+// show one value on the 8 digit 7-seg of Nexys A7. SW[15:13] choose the value, left digit show a letter
+// 000 r roll, 001 P pitch, 010 Y yaw (deg, 0.1), 011 L light, 100 A wheel A, 101 b wheel B,
+// 110 t target roll, 111 C compass (mag yaw)
+// angles come Q9.7 (128 = 1 deg) and shown with 1 decimal. value refresh 4 times per second
+// 8 digits share the segment lines (active low), we light one digit at a time at ~1 kHz each
 module seven_seg_display #(
     parameter int CLK_HZ = 25_000_000
 ) (
@@ -29,11 +12,11 @@ module seven_seg_display #(
     input  logic [11:0]        light,
     input  logic signed [12:0] cmd_a, cmd_b,
     output logic [6:0]         seg,     // seg[0] = A ... seg[6] = G, active low
-    output logic               dp,      // decimal point, active low
-    output logic [7:0]         an       // digit enables, active low
+    output logic               dp,      // dp, active low
+    output logic [7:0]         an       // digit enable, active low
 );
-  // ---------------------------------------------------------------- pick the value
-  logic signed [15:0] value;     // angle in Q9.7, or a plain integer
+  // pick the value
+  logic signed [15:0] value;     // angle Q9.7 or normal integer
   logic               is_angle;
   logic [6:0]         letter;
   always_comb begin
@@ -50,8 +33,8 @@ module seven_seg_display #(
     endcase
   end
 
-  // ---------------------------------------------------------------- to a positive number
-  // angle: tenths of a degree = |q7| * 10 / 128   (at most 2560 * 10 -> fits)
+  // make it positive number
+  // angle: tenths of degree = |q7|*10/128 (fits in 20 bit)
   logic        negative;
   logic [15:0] mag;
   logic [19:0] tenths;
@@ -62,9 +45,8 @@ module seven_seg_display #(
   assign number   = is_angle ? ((tenths > 9999) ? 14'd9999 : 14'(tenths))
                              : ((mag > 9999)    ? 14'd9999 : 14'(mag));
 
-  // ---------------------------------------------------------------- binary -> 4 decimal digits
-  // "double dabble": shift the bits in one by one; before each shift, add 3 to
-  // any decimal digit that is 5 or more (so it carries correctly after the shift).
+  // binary -> 4 decimal digits, "double dabble"
+  // shift the bits one by one, before each shift add 3 to any digit that is 5 or more
   function automatic logic [15:0] to_bcd(input logic [13:0] bin);
     logic [15:0] bcd;
     bcd = '0;
@@ -76,7 +58,7 @@ module seven_seg_display #(
     return bcd;
   endfunction
 
-  // ---------------------------------------------------------------- latch 4x per second
+  // latch 4 times per second
   localparam int SHOW_DIV = CLK_HZ / 4;
   logic [$clog2(SHOW_DIV)-1:0] show_cnt;
   logic [15:0] bcd;
@@ -90,7 +72,7 @@ module seven_seg_display #(
     end else begin
       show_cnt <= (show_cnt == SHOW_DIV - 1) ? '0 : show_cnt + 1'b1;
       sel_prev <= sel;
-      if (show_cnt == 0 || sel != sel_prev) begin   // also update at once when a switch moves
+      if (show_cnt == 0 || sel != sel_prev) begin   // update at once if the switch change
         bcd          <= to_bcd(number);
         neg_shown    <= negative && (number != 0);
         angle_shown  <= is_angle;
@@ -99,9 +81,9 @@ module seven_seg_display #(
     end
   end
 
-  // ---------------------------------------------------------------- what each digit shows
-  // digit 7 = letter, 3..0 = number (leading zeros blank; for angles digit 1 is
-  // always shown and carries the decimal point: "0.5"), minus sign just left of the number
+  // what each digit show
+  // digit 7 = letter, 3..0 = number (leading zeros blank, for angle digit 1 always show with the point "0.5")
+  // minus sign is just left of the number
   function automatic logic [6:0] digit_segs(input logic [3:0] n);
     case (n)
       4'd0: digit_segs = 7'b1000000; 4'd1: digit_segs = 7'b1111001;
@@ -114,20 +96,20 @@ module seven_seg_display #(
   localparam logic [6:0] BLANK = 7'b1111111;
   localparam logic [6:0] MINUS = 7'b0111111;
 
-  // a number digit is shown if it, or any digit to its left, is non-zero,
-  // or if it must always be shown (digit 0; digit 1 for angles)
+  // digit is shown if it or any digit on its left is not zero, or if it must be always shown
+  // (digit 0, and digit 1 for angles)
   logic [3:0] show_digit;
   assign show_digit[3] = bcd[15:12] != 0;
   assign show_digit[2] = show_digit[3] || bcd[11:8] != 0;
   assign show_digit[1] = show_digit[2] || bcd[7:4]  != 0 || angle_shown;
   assign show_digit[0] = 1'b1;
 
-  // where the minus sign goes: just left of the leftmost shown digit
+  // minus sign goes just left of the first shown digit
   logic [2:0] minus_pos;
   assign minus_pos = show_digit[3] ? 3'd4 : show_digit[2] ? 3'd3 : show_digit[1] ? 3'd2 : 3'd1;
 
-  // ---------------------------------------------------------------- scan the digits
-  localparam int SLOT = CLK_HZ / 8000;     // 8 digits x 1 kHz
+  // scan the digits
+  localparam int SLOT = CLK_HZ / 8000;     // 8 digits * 1 kHz
   logic [$clog2(SLOT)-1:0] slot_cnt;
   logic [2:0]              digit;
   always_ff @(posedge clk) begin
@@ -146,7 +128,7 @@ module seven_seg_display #(
       3'd2: seg = show_digit[2] ? digit_segs(bcd[11:8])  : BLANK;
       3'd1: begin
         seg = show_digit[1] ? digit_segs(bcd[7:4]) : BLANK;
-        dp  = !angle_shown;                // decimal point before the tenths digit
+        dp  = !angle_shown;                // point before the tenths digit
       end
       3'd0: seg = digit_segs(bcd[3:0]);
       default: seg = BLANK;

@@ -1,12 +1,9 @@
 #!/bin/bash
-# ============================================================================
-# Run testbenches with Verilator (Ubuntu / WSL).
-#   bash sim/run.sh uart        # one test
-#   bash sim/run.sh all         # every test
-# Builds go to sim/build/<test>/ (Verilator's make cannot build inside folders
-# whose names contain spaces, like "UART Controller").
-# Waveforms: sim/build/<test>/<tb>.vcd  ->  gtkwave
-# ============================================================================
+# run the testbenches with Verilator (Ubuntu / WSL)
+#   bash sim/run.sh uart        (one test)
+#   bash sim/run.sh all         (every test)
+# builds go to sim/build/<test>/ (Verilator make cannot build inside folders with space in name, like "UART Controller")
+# waveforms: sim/build/<test>/<tb>.vcd -> gtkwave
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SIM="$ROOT/sim"

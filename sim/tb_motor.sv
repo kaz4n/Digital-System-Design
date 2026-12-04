@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-// Testbench for attitude_controller (the ESP32 turns cmd_a/cmd_b into PWM).
+// testbench for attitude_controller (ESP32 make cmd_a/cmd_b to PWM)
 module tb_motor;
   logic clk = 0, reset = 1;
   always #5 clk = ~clk;

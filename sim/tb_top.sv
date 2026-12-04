@@ -1,20 +1,10 @@
 `timescale 1ns/1ps
-// ============================================================================
-// Whole-system testbench for cubesat_core:
-//   MPU6050 + QMC5883L models on the I2C bus  ->  FPGA design  ->  UART line,
-//   and a receiver here that decodes the telemetry frames exactly like the
-//   ESP32 firmware does.
-//
-// Scenario
-//   1. cube tilted roll = 20 deg, heading 30 deg, gyro has a bias
-//      -> frames arrive, checksum ok, angles ~ correct, sensors ok, light > 0
-//   2. wheel B enabled, Kp = 64: cube is tilted to 25 deg
-//      -> roll follows, wheel B command = Kp * (target - roll)  (negative)
-//   3. BTNC pressed -> target becomes 25 deg -> command ~ 0
-//
-// Faster settings than the real board so the simulation is short:
-// 1 MHz I2C, 1000 samples/s, 16-sample gyro calibration, 1 ms startup.
-// ============================================================================
+// whole system testbench for cubesat_core: MPU6050 + QMC5883L models on I2C -> FPGA design -> UART line,
+// and a receiver here that decode the telemetry frames like the ESP32 firmware do
+// 1. cube tilted roll = 20 deg, heading 30 deg, gyro have bias -> frames arrive, checksum ok, angles ~ right, sensors ok, light > 0
+// 2. wheel B enabled, Kp = 64: cube tilted to 25 deg -> roll follow, wheel B command = Kp*(target - roll) (negative)
+// 3. BTNC pressed -> target become 25 deg -> command ~ 0
+// faster settings than the real board so simulation is short: 1 MHz I2C, 1000 samples/s, 16 sample gyro calibration, 1 ms startup
 module tb_top;
   localparam int CLK_HZ   = 100_000_000;
   localparam int BAUD     = 115_200;
@@ -42,7 +32,7 @@ module tb_top;
   i2c_slave_model #(.ADDR(7'h68)) mpu (.scl, .sda, .sda_low(mpu_low));
   i2c_slave_model #(.ADDR(7'h0D)) qmc (.scl, .sda, .sda_low(mag_low));
 
-  // ---------------------------------------------------------------- sensor "physics"
+  // sensor "physics"
   task automatic set_pose(input real roll_deg, input real heading_deg);
     logic [15:0] ax, ay, az, gx, gy, gz, mx, my;
     real r = roll_deg * D2R, h = heading_deg * D2R;
@@ -59,13 +49,13 @@ module tb_top;
     {mpu.regs[8'h43], mpu.regs[8'h44]} = gx;
     {mpu.regs[8'h45], mpu.regs[8'h46]} = gy;
     {mpu.regs[8'h47], mpu.regs[8'h48]} = gz;
-    {qmc.regs[1], qmc.regs[0]} = mx;               // QMC is little-endian
+    {qmc.regs[1], qmc.regs[0]} = mx;               // QMC is little endian
     {qmc.regs[3], qmc.regs[2]} = my;
     {qmc.regs[5], qmc.regs[4]} = 16'sd500;
   endtask
 
-  // ---------------------------------------------------------------- UART receiver + frame parser
-  logic signed [15:0] w [31];        // words of the last good frame
+  // UART receiver + frame parser
+  logic signed [15:0] w [31];        // words of last good frame
   int frames_ok = 0, frames_bad = 0;
 
   function automatic logic [7:0] crc8(input logic [7:0] c, input logic [7:0] d);
@@ -85,7 +75,7 @@ module tb_top;
       repeat (BIT_CLKS + BIT_CLKS / 2) @(negedge clk);
       for (int k = 0; k < 8; k++) begin b[k] = uart_tx; if (k < 7) repeat (BIT_CLKS) @(negedge clk); end
       repeat (BIT_CLKS) @(negedge clk);           // middle of stop bit
-      // frame state machine (same as the ESP32 code)
+      // frame state machine (same like ESP32 code)
       case (state)
         0: state = (b == 8'hAA) ? 1 : 0;
         1: state = (b == 8'h55) ? 2 : (b == 8'hAA ? 1 : 0);
@@ -102,7 +92,7 @@ module tb_top;
     end
   end
 
-  // ---------------------------------------------------------------- checks
+  // checks
   int errors = 0;
   function automatic real q7(input logic signed [15:0] v); return $itor(v) / 128.0; endfunction
   task automatic check(input string what, input real got, input real expected, input real tol);
@@ -153,7 +143,7 @@ module tb_top;
 
     $display("--- 2. cube pushed to roll 25 deg, wheel B must push back");
     set_pose(25, 30);
-    wait_frames(15);            // 300 ms: filter has settled
+    wait_frames(15);            // 300 ms: filter settled
     check("roll follows to 25", q7(w[11]), 25, 0.2);
     check("wheel B cmd = 64 * (target - roll)", $itor(w[20]), 64.0 * (q7(w[17]) - q7(w[11])), 6);
     check("wheel B cmd is about -320", $itor(w[20]), -320, 15);
@@ -169,7 +159,7 @@ module tb_top;
     $display("--- 4. BTND: inject a CRC error into one frame");
     begin
       int bad0 = frames_bad, ok0;
-      btn_crc = 1; repeat (2_100_000) @(posedge clk); btn_crc = 0;   // > 20 ms debounce at 100 MHz
+      btn_crc = 1; repeat (2_100_000) @(posedge clk); btn_crc = 0;   // more than 20 ms debounce at 100 MHz
       ok0 = frames_ok;
       wait_frames(3);
       check("receiver rejected exactly one frame (CRC)", $itor(frames_bad - bad0), 1, 0);
@@ -191,7 +181,7 @@ module tb_top;
     check("wheel B enabled again", $itor(w[21][4]), 1, 0);
 
     $display("--- 6. MPU stops answering: frames must keep coming (fallback timer), IMU fault, wheels off");
-    force mpu_low = 1'b0;                        // MPU never ACKs any more
+    force mpu_low = 1'b0;                        // MPU never ACK again
     begin
       int f0 = frames_ok;
       #200ms;

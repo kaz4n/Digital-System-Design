@@ -1,12 +1,10 @@
-# ============================================================================
-# Program the ILA debug build and take three captures on the real board:
-#   da2   trigger: DA2 SYNC falls            -> SPI frame, PWM, sample_valid, DAC updates
-#   i2c   trigger: SDA pulled low while SCL is released (I2C START)
-#   uart  trigger: latency strobe rises      -> start of a telemetry frame on UART TX
-# Each capture is written as CSV to docs/evidence/ila/<name>.csv
+# program the ILA debug build and take 3 captures on the real board
+#   da2  = trigger DA2 SYNC falls -> SPI frame, PWM, sample_valid, DAC updates
+#   i2c  = trigger SDA pulled low while SCL released (I2C START)
+#   uart = trigger latency strobe rises -> start of a telemetry frame on UART TX
+# each capture is written as CSV to docs/evidence/ila/<name>.csv
 #   vivado -mode batch -source vivado/ila_capture.tcl
-# Render: python3 tools/ila_figures.py
-# ============================================================================
+# render: python3 tools/ila_figures.py
 set root [file normalize [file join [file dirname [info script]] ..]]
 set bit  "$root/vivado/build_ila/top_cubesat_ila.bit"
 set ltx  "$root/vivado/build_ila/top_cubesat_ila.ltx"

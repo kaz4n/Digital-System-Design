@@ -1,34 +1,26 @@
-// ============================================================================
-// Step 1 top level (UART link test): sends a counting byte
-// 0x00, 0x01, 0x02, ... every 10 ms.
-//
-// The same serial signal goes to TWO places:
-//   - uart_tx_pmod  -> Pmod JA pin 1 -> Arduino Nano ESP32 D0 (RX)
-//   - UART_RXD_OUT  -> the Nexys A7 on-board USB-UART -> your laptop
-//
-// Port names match constraints/nexys_a7_step1.xdc.
-// Use arduino/step1_uart_rx to check the link.
-// ============================================================================
+// step 1 top (UART link test): send a counting byte 0x00, 0x01, 0x02 ... every 10 ms
+// same serial signal go to 2 places: uart_tx_pmod (JA pin 1 -> ESP32 D0) and UART_RXD_OUT (USB-UART -> laptop)
+// port names match constraints/nexys_a7_step1.xdc, use arduino/step1_uart_rx to check the link
 module top_step1 #(
     parameter int CLK_HZ  = 100_000_000,
     parameter int BAUD    = 115_200,
     parameter int TICK_HZ = 100            // bytes per second
 ) (
     input  logic CLK100MHZ,      // 100 MHz board clock
-    input  logic CPU_RESETN,     // red CPU RESET button, ACTIVE LOW (0 when pressed)
+    input  logic CPU_RESETN,     // CPU RESET button, active low
     output logic uart_tx_pmod,   // to Arduino
-    output logic UART_RXD_OUT,   // to laptop through the USB cable (name is from the PC's view)
+    output logic UART_RXD_OUT,   // to laptop by USB (name is from the PC side)
     output logic [1:0] LED       // LED[0] = heartbeat, LED[1] = toggles on every byte sent
 );
 
   logic clk;
   assign clk = CLK100MHZ;
 
-  // Your UART modules use an active-HIGH reset, the button is active-LOW.
+  // our UART modules use active high reset but the button is active low
   logic reset;
   assign reset = ~CPU_RESETN;
 
-  // ---------------------------------------------------------------- 10 ms tick
+  // 10 ms tick
   localparam int TICK_DIV = CLK_HZ / TICK_HZ;   // 1_000_000 clocks
   logic [$clog2(TICK_DIV)-1:0] tick_cnt;
   logic tick;
@@ -46,7 +38,7 @@ module top_step1 #(
     end
   end
 
-  // ------------------------------------------------ byte counter + handshake
+  // byte counter + handshake
   logic [7:0] send_byte;
   logic       send_valid;
   logic       send_ready;
@@ -78,7 +70,7 @@ module top_step1 #(
   assign uart_tx_pmod = tx;
   assign UART_RXD_OUT = tx;
 
-  // ---------------------------------------------------------------- LEDs
+  // LEDs
   logic [25:0] blink_cnt;
   logic        sent_toggle;
 

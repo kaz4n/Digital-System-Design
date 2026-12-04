@@ -1,17 +1,13 @@
-// ============================================================================
-// debounce: synchronise an asynchronous push button and ignore contact bounce.
-// 2 flip-flop synchroniser (CDC from the outside world), then the output only
-// follows the input after it has been stable for MS milliseconds.
-// `rise` is a 1-clock pulse on each clean press.
-// ============================================================================
+// debounce for a push button. 2 flip-flop synchronizer first, then out follow the input
+// only after it is stable for MS ms. rise = 1 clock pulse for every clean press
 module debounce #(
     parameter int CLK_HZ = 25_000_000,
     parameter int MS     = 20
 ) (
     input  logic clk, reset,
-    input  logic in,                       // raw button (asynchronous)
-    output logic out,                      // debounced level
-    output logic rise                      // 1-clock pulse on press
+    input  logic in,                       // raw button, async
+    output logic out,                      // clean level
+    output logic rise                      // pulse on press
 );
   localparam int N = CLK_HZ / 1000 * MS;
   logic [1:0]               sync;

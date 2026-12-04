@@ -1,33 +1,21 @@
 `timescale 1ns/1ps
-// ============================================================================
-// Closed-loop simulation of one reaction-wheel axis (roll, wheel B):
-//   the real RTL attitude_controller  +  a physics model of cube, wheel and motor
-//
-// Plant (real numbers, integrated every controller update, dt = 2 ms):
-//   duty   = firmware mapping of cmd_b (ESP32 dutyOf): |cmd| < 40 -> 0,
-//            else 45 % ... 70 % (static-friction compensation), applied at the
-//            100 Hz frame rate (zero-order hold of 10 ms)
-//   motor  = geared DC motor as a speed source with lag:
-//            d(w_m)/dt = (W_MAX * duty - w_m) / TAU_M      (TAU_C when the duty is 0: coasting)
-//   cube   = conservation of angular momentum about the axis (cube free to turn):
-//            J_b * w_b + J_w * w_m = const  ->  d(w_b)/dt = (J_w / J_b) * d(w_m)/dt
-//            (wheel mounted so that a positive command turns the cube positive; on the board
-//             the invert switch SW3 chooses this)
-// Sensors back to the controller: roll in Q16.16 degrees, rate in gyro counts (131 per deg/s).
-//
-// Cases: Kp = 128 /deg (kp_sel 8) with Kd = 0, 8 and 16 per deg/s (kd_sel 0, 2, 4).
-// Start: cube pushed to 20 deg, target 0 deg, everything at rest.
-// Checks: every case ends within +-1.5 deg; the damped cases overshoot less than Kd = 0 and
-// settle (stay within +-2 deg) no more than 0.2 s later. With the wheel acting as a speed source
-// the loop is close to first order, so P alone already converges; D mainly cuts the overshoot
-// caused by the motor lag.
-// Writes wheel_loop_kd<k>.csv for tools/wheel_loop_plot.py.
-// ============================================================================
+// closed loop simulation of one reaction wheel axis (roll, wheel B): the real RTL attitude_controller + physics model of cube, wheel and motor
+// plant (real numbers, integrated every controller update, dt = 2 ms):
+// duty = ESP32 firmware mapping of cmd_b (dutyOf): |cmd| < 40 -> 0, else 45 % .. 70 % (to beat static friction), hold 10 ms (100 Hz frame rate)
+// motor = geared DC motor as speed source with lag: d(w_m)/dt = (W_MAX*duty - w_m)/TAU_M (TAU_C when duty is 0, coasting)
+// cube = angular momentum conserved on the axis (cube free to turn): J_b*w_b + J_w*w_m = const -> d(w_b)/dt = (J_w/J_b)*d(w_m)/dt
+// (wheel is mounted so positive command turn the cube positive, on the board the invert switch SW3 choose this)
+// sensors back to controller: roll Q16.16 deg, rate in gyro counts (131 per deg/s)
+// cases: Kp = 128/deg (kp_sel 8) with Kd = 0, 8 and 16 per deg/s (kd_sel 0, 2, 4)
+// start: cube pushed to 20 deg, target 0 deg, all at rest
+// checks: every case end within +-1.5 deg, damped cases overshoot less than Kd = 0 and settle (stay within +-2 deg) not more than 0.2 s later
+// wheel act like speed source so the loop is almost first order, P alone already converge, D mainly cut the overshoot from motor lag
+// write wheel_loop_kd<k>.csv for tools/wheel_loop_plot.py
 module tb_wheel_loop;
   localparam real DT = 0.002, W_MAX = 21.0, TAU_M = 0.12, TAU_C = 0.30, JRATIO = 0.02;
   localparam real R2D = 57.29577951308232;
   logic clk = 0, reset = 1;
-  always #500 clk = ~clk;                       // 1 MHz is enough for the controller
+  always #500 clk = ~clk;                       // 1 MHz is enough for controller
 
   logic               update = 0;
   logic [3:0]         kd_sel = 0;
@@ -39,7 +27,7 @@ module tb_wheel_loop;
                            .yaw('0), .roll(roll_q), .target_yaw('0), .target_roll('0),
                            .rate_z('0), .rate_x, .cmd_a, .cmd_b);
 
-  function automatic real duty_of(input int cmd);        // same mapping as the ESP32 firmware
+  function automatic real duty_of(input int cmd);        // same mapping like ESP32 firmware
     int m = cmd < 0 ? -cmd : cmd;
     real d;
     if (m > 4095) m = 4095;
@@ -68,7 +56,7 @@ module tb_wheel_loop;
       rate_x = 17'($rtoi(wb * R2D * 131.0));
       @(negedge clk); update = 1; @(negedge clk); update = 0;
       repeat (3) @(posedge clk);
-      if (n % 5 == 0) duty = duty_of(int'(cmd_b));       // ESP32 sees a new frame every 10 ms
+      if (n % 5 == 0) duty = duty_of(int'(cmd_b));       // ESP32 get a new frame every 10 ms
       dwm = (duty != 0.0) ? (W_MAX * duty - wm) / TAU_M : -wm / TAU_C;
       wm += dwm * DT;
       wb += JRATIO * dwm * DT;

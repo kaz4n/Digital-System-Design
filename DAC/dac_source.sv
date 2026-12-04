@@ -1,16 +1,9 @@
-// ============================================================================
-// dac_source: chooses what the DAC outputs and maps it to a bounded 12-bit code.
-// A new code is produced on every `tick` (DAC update rate, 1 kHz in the design).
-//
-//   sel 0 : roll angle   code = 2048 + roll_q7 * 182 / 1024
-//                        (182/1024 = 0.1777 ~ 2048 / (90 deg * 128)),
-//                        so -90 .. +90 deg -> 0 .. 4095, saturated beyond
-//   sel 1 : light        code = filtered XADC light (already 0..4095)
-//   sel 2 : wheel A      code = 2048 + cmd_a / 2   (-4095..4095 -> 0..4095)
-//   sel 3 : test wave    1 Hz triangle, 0 -> 4095 -> 0 in steps of 8 per tick
-//                        (512 ticks up + 512 down = 1.024 s at 1 kHz)
-// Every path ends in sat12(), so the output is always within 0..4095.
-// ============================================================================
+// choose what the DAC output and make it a bounded 12 bit code, new code every tick (1 kHz)
+// sel 0: roll, code = 2048 + roll_q7*182/1024 (182/1024 ~ 2048/(90 deg*128)), -90..+90 deg -> 0..4095
+// sel 1: light, already 0..4095
+// sel 2: wheel A, code = 2048 + cmd_a/2
+// sel 3: test triangle 1 Hz, step 8 per tick (512 up + 512 down = 1.024 s)
+// every path pass through sat12() so output is always 0..4095
 module dac_source (
     input  logic               clk, reset,
     input  logic               tick,
@@ -40,7 +33,7 @@ module dac_source (
     end else begin
       out_valid <= tick;
       if (tick) begin
-        // triangle generator (runs all the time so it is continuous when selected)
+        // triangle generator, run all the time so it is continuous when we select it
         if (tri_up) begin
           if (tri_val >= 12'd4087) begin tri_val <= 12'd4095; tri_up <= 1'b0; end
           else tri_val <= tri_val + 12'd8;

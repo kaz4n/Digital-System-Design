@@ -1,5 +1,5 @@
-// tb_display: checks what seven_seg_display shows on its 8 digits.
-// It reads the segments of each digit back into text, e.g. "r  -12.5".
+// tb_display: check what seven_seg_display show on the 8 digits
+// we read the segments of each digit back to text, for example "r  -12.5"
 `timescale 1ns/1ps
 module tb_display;
   logic clk = 0, reset = 1;
@@ -11,7 +11,7 @@ module tb_display;
   logic signed [12:0] cmd_a = 0, cmd_b = 0;
   logic [6:0] seg; logic dp; logic [7:0] an;
 
-  // small CLK_HZ so the test is fast: refresh every 1000 clocks, 125 clocks per digit
+  // small CLK_HZ so the test is fast, refresh every 1000 clocks, 125 clocks per digit
   seven_seg_display #(.CLK_HZ(4000_000)) dut (.*);
 
   function automatic string seg_char(input logic [6:0] s);
@@ -25,7 +25,7 @@ module tb_display;
     endcase
   endfunction
 
-  // read all 8 digits (left = digit 7), "." after a digit whose DP is on
+  // read all 8 digits (left = digit 7), "." after the digit when its DP is on
   task automatic read_display(output string text);
     string ch [8]; bit dot [8];
     for (int n = 0; n < 8; n++) begin
@@ -39,7 +39,7 @@ module tb_display;
   int errors = 0;
   task automatic check(input string what, input string expected);
     string got;
-    repeat (2_100_000) @(negedge clk);       // > one refresh (CLK_HZ/4 = 1_000_000 clocks)
+    repeat (2_100_000) @(negedge clk);       // more than one refresh (CLK_HZ/4 = 1_000_000 clocks)
     read_display(got);
     if (got == expected) $display("ok    %-28s \"%s\"", what, got);
     else begin $display("FAIL  %-28s got \"%s\" expected \"%s\"", what, got, expected); errors++; end
