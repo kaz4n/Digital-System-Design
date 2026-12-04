@@ -161,7 +161,7 @@ Metric & Target & How we measured & Result\\\midrule
 XADC sample rate & $\ge 500$~Hz & FPGA counter, ILA & 1000 samples/s (1000.0~\textmu s)\\
 DAC update rate & $\ge 100$~Hz & FPGA counter, ILA, scope & 1000 updates/s; PWM 6.104~kHz on the scope\\
 UART reliability & $<0.1\%$ loss & frame counter on two receivers, \LossSec~s & \LossLost/\LossN{} (ESP32), \LossPcLost/\LossPcN{} (laptop) lost\\
-Frame-latch-to-parser latency & $<10$~ms & JA4 at frame latch $\to$ ESP32 frame check & median \LatMed~ms, max \LatMax~ms\\
+IMU sample to ESP32 USB output & $<10$~ms & same-frame host acknowledgement timed on FPGA & all 100 below target; round-trip median 4.39~ms, max 8.96~ms\\
 MQTT period & $\le 1$~s & ESP32 publish time, broker time, 15~min & \MqttPubMax~ms max between publishes; 0 of \MqttN{} missing; one broker gap of 1.632~s\\
 CRC-8 & bad frame rejected & BTND/BTNL, host injector, testbench & both board injections detected; 6004 good frames received\\\bottomrule
 \end{tabularx}\end{table}
@@ -212,7 +212,7 @@ is fine for angles and a 1~Hz test wave. The DA2 driver is kept and verified.
 errors passes (7 of 4150 at bit-error rate $10^{-3}$ in the host test). The baseline UART loss test recorded zero sequence gaps.
 \item \textbf{Small 5~V motors:} the correct reaction is shown on the board; full free-floating stabilisation is
 evaluated with the closed-loop simulation model.
-\item \textbf{Latency boundary:} JA4 rises when the FPGA latches the telemetry frame, normally just after the fifth attitude update. The ESP32 timestamps CRC acceptance. In simulation the latest IMU sample preceded JA4 by at most 2.32~\textmu s across 357 post-calibration latches. USB serial delivery after validation is unmeasured.
+\item \textbf{USB output timing.} A diagnostic FPGA image timestamps each IMU read. After the laptop receives a complete ESP32 USB line, it echoes the frame number to the FPGA. Every tenth record was probed. All 100 matched with zero sequence gaps. The return trip is included, so its 8.96~ms maximum bounds the USB output latency for those records.
 \item \textbf{Room light:} the flashlight spans both thresholds. The LDR divider can exceed the 1~V measurement range at maximum brightness and then reads 4095. The 250/500 state thresholds lie below clipping.
 \end{itemize}
 

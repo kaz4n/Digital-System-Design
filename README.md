@@ -114,7 +114,8 @@ All numbers come from logs in `docs/evidence/` made by the scripts in `tools/`.
 | XADC | 1000 samples/s (`sample_valid`, FPGA counter + ILA 1000.0 µs) |
 | DAC | 1000 updates/s, PWM 6.10 kHz; ESP32 ADC at 10 kS/s: 1 Hz triangle, Vpp 676 mV, period 1.012 s; loop-back check on VAUX10 |
 | UART / CRC-8 | 0 lost at 100 Hz on both receivers (ESP32: 21 016 frames, laptop: 21 004); BTND/BTNL injection rejected; 10 host fault scenarios PASS |
-| Latency | FPGA frame latch (JA4) → ESP32 frame checked: 2.96 ms median, 7.60 ms max (21 016 frames) |
+| USB serial output | FPGA IMU read to host acknowledgement after the full USB line: all 100 matched probes below 10 ms, maximum upper bound 8.96 ms. Raw data in `docs/evidence/usb_latency/`. |
+| Parser latency | FPGA frame latch (JA4) → ESP32 frame checked: 2.96 ms median, 7.60 ms max (21 016 frames) |
 | MQTT | 2 Hz JSON over 15 min: 1801 messages, none missing, publish max 563 ms; at the broker 99.94 % of gaps ≤ 1 s (one Wi-Fi delay of 1.63 s) |
 | Fault detection | SW12 gyro-bias injection: ACC_DISAGREE, wheels off, recovers; DAC loop-back check (DAC_FAULT) |
 | Sun sensor | LDR → SUN/ECLIPSE FSM; the ESP32 times sunrises/sunsets and estimates phase in the simulated orbit |

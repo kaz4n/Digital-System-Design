@@ -36,7 +36,7 @@ Use the 13-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are s
 
 ### 2:53–3:20 · Slide 7 · Tarek
 
-> How fast did it respond? The FPGA sampled the analog input and updated the output one thousand times per second. We timed the FPGA latching a frame to the ESP32 checking its CRC. The longest delay was seven point six milliseconds. All fifteen testbenches passed. With the board settings, the integration test decoded three hundred and sixty valid frames, one every ten milliseconds.
+> How fast did the data reach the laptop? We timed it from the FPGA’s motion sample until the laptop received the full USB line and sent the frame number back. All one hundred checks finished in under ten milliseconds, even with the return trip. The longest took just under nine. All fifteen FPGA testbenches also passed.
 
 ### 3:20–3:45 · Slide 8 · Tarek
 

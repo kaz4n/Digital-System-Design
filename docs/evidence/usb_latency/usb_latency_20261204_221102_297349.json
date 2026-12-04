@@ -1,0 +1,14 @@
+{
+  "method": "FPGA sample_valid to FPGA receipt of host acknowledgement after complete Nano USB serial line",
+  "endpoint": "conservative upper bound including laptop and return path",
+  "csv": "usb_latency_20261204_221102_297349.csv",
+  "clock_hz": 25000000,
+  "target_ms": 10,
+  "planned": 100,
+  "probed": 100,
+  "matched": 100,
+  "usb_sequence_discontinuities": 0,
+  "maximum_bound_ms": 8.95812,
+  "median_bound_ms": 4.39344,
+  "all_sampled_records_proven_under_target": true
+}

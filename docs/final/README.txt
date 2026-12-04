@@ -103,7 +103,9 @@ Injected link errors           button_injection_earlier_summary.txt (19 injected
 MQTT, 15 minutes               mqtt_log_15min.csv and mqtt_log_15min_summary.txt
 Wheel direction and eclipse    motor_test_summary.txt and ldr_cover_summary.txt
 RTL and timing closure         build/testbench_results.txt and build/timing_summary.rpt
-The 210-second loss run supplies both the final loss and latency results. The
+USB serial output latency      usb_latency/ (raw CSV and summary JSON); reproduce with
+                               Source/diag/usb_latency/README.txt
+The 210-second loss run supplies the baseline loss and parser-latency results. The
 40-second latency_summary.txt and before_* files describe earlier settings.
 
 Rebuild the report from Source/ with Tectonic:

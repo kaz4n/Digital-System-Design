@@ -5,6 +5,7 @@ fonts, colours and footer), with figures and numbers from docs/evidence/.
 13-slide talk with timed notes for all three presenters.
 """
 import copy
+import json
 import os
 import re
 import sys
@@ -42,6 +43,7 @@ def num(pat, text, cast=float):
 
 loss = rd("loss10k_summary.txt")
 lat = rd("latency_esp32_latency_summary.txt")
+usb_result = json.loads(rd("usb_latency/usb_latency_20261204_221102_297349.json"))
 mqtt = rd("mqtt_log_summary.txt")
 mqtt_long = rd("mqtt_log_15min_summary.txt")
 pub_max = num(r"pub max ([\d.]+) ms", mqtt_long)
@@ -227,7 +229,7 @@ rows = [
     ("XADC sample rate", "≥ 500 Hz", "1000 Hz", "FPGA counter + ILA (1000.0 µs)"),
     ("DAC update rate", "≥ 100 Hz", "1000 Hz", "FPGA counter + ILA"),
     ("UART reliability", "< 0.1 % loss", f"{LOSS_L} / {LOSS_N}" if LOSS_N else "PENDING", "ESP32 frame counter"),
-    ("Frame latency", "< 10 ms", f"{LAT_MAX:.2f} ms max" if LAT_MAX else "PENDING", "JA4 latch → CRC check"),
+    ("USB output latency", "< 10 ms", f"≤ {usb_result['maximum_bound_ms']:.2f} ms", "100 host ACKs"),
     ("MQTT period", "≤ 1 s", f"{pub_max:.0f} ms max" if pub_max else "PENDING", f"15 min; broker max {broker_max / 1000:.2f} s" if broker_max else "PENDING"),
     ("CRC-8 rejection", "corrupt frame rejected", "yes", "BTND/BTNL, tb_top, host injector"),
     ("Hysteresis", "no chatter", "1 vs 964 toggles", "tb_fsm noise test"),
