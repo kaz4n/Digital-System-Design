@@ -73,12 +73,12 @@ const int PIN_DEBUG  = D3;               // high ~1 ms after each good frame (sc
 // motor driver pins and PWM
 const int PIN_A_IA = D9, PIN_A_IB = D8;    // L9110 motor A inputs
 const int PIN_B_IA = D4, PIN_B_IB = D5;    // L9110 motor B inputs
-const uint32_t PWM_HZ   = 20000;   // 20 kHz: above hearing, no motor whine
+const uint32_t PWM_HZ   = 2000;    // 2 kHz: the L9110S switches too slowly for 20 kHz (lost torque, heat)
 const int      PWM_BITS = 10;      // duty 0..1023 (cmd 0..4095 is divided by 4)
 const uint32_t MAX_DUTY = 818;     // 80 % of 1023 (USB-C 5 V module)
 const uint32_t MIN_DUTY = 614;     // 60 %: the self-test duty that starts the motors in the cube (45 % was not enough)
 const int      CMD_DEADBAND = 40;  // |cmd| below this = wheel off (about 0.3 deg at Kp = 128/deg)
-const uint32_t TEST_DUTY = 614;    // 60 %: motor self-test (Serial 'M')
+const uint32_t TEST_DUTY = 818;    // 80 %: motor self-test (Serial 'M')
 const uint32_t MOTOR_TIMEOUT_MS = 200;
 
 // ---------------------------------------------------------------- frame words
@@ -433,7 +433,7 @@ void loop() {
     if (c == 'L' || c == 'l') frameLog = !frameLog;
     if (c == 'A' || c == 'a') scopeOn = !scopeOn;
     if (c == 'B' || c == 'b') burstReq = true;
-    if (c == 'M' || c == 'm') { Serial.println("motor self-test: A fwd, A back, B fwd, B back, 1.5 s each at 60 %"); motorTestStart = millis() | 1; }
+    if (c == 'M' || c == 'm') { Serial.println("motor self-test: A fwd, A back, B fwd, B back, 1.5 s each at 80 %"); motorTestStart = millis() | 1; }
   }
 
   static uint32_t pubMs = 0, statMs = 0;
