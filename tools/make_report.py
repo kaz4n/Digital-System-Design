@@ -222,11 +222,11 @@ P("We built a three-layer mixed-signal platform: a CubeSat cube whose attitude i
   "auxiliary channels (1 kHz sample_valid stream, 16-tap moving average), fuses the sensors with a fixed-point CORDIC + "
   "complementary filter, cross-checks them for faults, runs two hysteresis FSMs (sun/eclipse and tilt alarm) and a PD "
   "reaction-wheel controller, drives a 12-bit PWM DAC (plus a Pmod DA2 SPI driver), and sends a 66-byte CRC-8 protected "
-  "frame 50 times per second over UART. The ESP32 parses and resynchronises the stream in its own FreeRTOS task, publishes "
+  "frame 100 times per second over UART. The ESP32 parses and resynchronises the stream in its own FreeRTOS task, publishes "
   f"MQTT JSON at 2 Hz, serves a live web dashboard and drives the two wheels. All {tb_log.count('PASS:')} module and system "
   f"testbenches pass; the design meets timing at 25 MHz with {E['wns']} ns slack. On hardware we measured 1000 XADC samples/s, "
-  f"1000 DAC updates/s, and {E['loss_esp_lost']} lost frames out of {E['loss_esp_exp']} (two independent receivers). "
-  "Four advanced features are claimed: web dashboard, sensor fusion with fault detection, reaction-wheel attitude control "
+  f"1000 DAC updates/s, and {E['loss_esp_lost']} lost frames out of {E['loss_esp_exp']} on the ESP32. "
+  "The platform implements four advanced features: web dashboard, sensor fusion with fault detection, reaction-wheel attitude control "
   "and enhanced telemetry robustness.")
 
 # ------------------------------------------------------------------ 1 intro
@@ -244,12 +244,12 @@ T(["Topic B element", "Our implementation"], [
     ["Digital sensor over SPI (ADXL362) or approved alternative", "MPU6500 accel/gyro + QMC5883P magnetometer over I²C (own controller)"],
     ["Moving-average filter + fixed-point tilt estimate", "16-tap moving average on light; CORDIC atan2 + complementary filter, Q16.16 → Q9.7"],
     ["Bounded angle to the Pmod DA2", "Roll ±90° → 0…4095 on a PWM DAC (approved substitution) + Pmod DA2 SPI driver on JC"],
-    ["Timestamp/sequence, angle, auxiliary, status to the ESP32", "66-byte frame at 50 Hz with frame counter, roll, light, DAC code, status words, CRC-8"],
+    ["Timestamp/sequence, angle, auxiliary, status to the ESP32", "66-byte frame at 100 Hz with frame counter, roll, light, DAC code, status words, CRC-8"],
 ], widths=[6.5, 10.1], caption="Mapping of Topic B onto this project")
-P("**Approved substitution.** No Pmod DA2 was available, so the instructor, Prof. Hani Saleh, approved a PWM DAC: a 12-bit, 6.1 kHz PWM with "
+P("**Approved substitution.** Prof. Hani Saleh approved a PWM DAC: a 12-bit, 6.1 kHz PWM with "
   "an RC filter. The DA2 serial driver is still implemented and verified (simulation and on-chip logic analyzer), so a DA2 "
   "plugged into Pmod JC would output the same code.")
-P("**Approved advanced features.** Prof. Hani Saleh approved the four advanced features claimed here: web dashboard, "
+P("**Approved advanced features.** Prof. Hani Saleh approved the four implemented advanced features: web dashboard, "
   "sensor fusion and fault detection, enhanced telemetry robustness, and reaction-wheel attitude control as the "
   "team-proposed (custom) feature in place of one of the sample features.")
 
@@ -290,14 +290,14 @@ T(["Module", "Key ports", "Handshake / timing", "Notes"], [
     ["light_sensor", "conv stream → sample_valid, light_raw, light, dac_meas", "1 kHz clock enable; sample_valid 1 clk", "16-tap moving average (moving_average)"],
     ["hysteresis_fsm", "in_valid, value[W] → state, changed", "one decision per in_valid", "T_LO < T_HI, optional dwell"],
     ["i2c_master", "cmd, wr_byte, send_ack → done, rd_byte, ack_received; scl_low, sda_low, sda_in", "valid/ready per command", "open drain, 4 phases per bit, SDA input 2-flop sync"],
-    ["sensor_reader", "→ sample_valid, ax…mz, mpu_ok, mag_ok", "200 Hz job timer", "NACK on address → *_ok = 0 (error flag)"],
+    ["sensor_reader", "→ sample_valid, ax…mz, mpu_ok, mag_ok", "500 Hz job timer", "NACK on address → *_ok = 0 (error flag)"],
     ["attitude_filter", "sample_valid, raw, mag_ok, acc_trust → out_valid, roll/pitch/yaw", "FSM around one shared CORDIC", "Q16.16 inside, Q9.7 out"],
     ["fault_monitor", "raw + angles → shake, acc_disagree, mag_fault, imu_fault", "per sample / every clock (stale)", "§7.2"],
     ["attitude_controller", "update, angles, targets, rates, gains → cmd_a, cmd_b", "on out_valid", "saturates ±4095"],
     ["dac_source / pwm_dac", "tick, sel, roll, light, cmd → code; code → pwm, update", "1 kHz tick; duty loaded at period end", "glitch-free PWM"],
     ["da2_driver", "in_valid/in_ready, value_a/b → SYNC, SCLK, DINA, DINB", "valid/ready", "clamps 0…4095, SCLK 6.25 MHz"],
     ["telemetry_framer", "send, words, inject_* → data, valid/ready", "valid/ready to UART", "CRC-8, latched words"],
-    ["uart_transmitter", "data, valid/ready → tx", "valid/ready", "115200 8N1 from a baud clock enable"],
+    ["uart_transmitter", "data, valid/ready → tx", "valid/ready", "460800 8N1 from a baud clock enable"],
 ], widths=[2.7, 5.4, 4.2, 4.3], caption="Main module interfaces", size=8)
 P("**I²C error and timeout behaviour.** The master never waits on the bus: it has no clock stretching, so every "
   "command takes a fixed 4 × 9 quarter-bit periods and a transaction cannot hang, even with SDA stuck. Errors are detected "
@@ -371,13 +371,13 @@ P("One parameterised two-state FSM (hysteresis_fsm) is used twice. **SUN/ECLIPSE
 F(ev("ldr_cover.png"), "Board test: LDR covered by hand. Raw and filtered light with both thresholds, and the SUN/ECLIPSE state.", width=14)
 F(os.path.join(EV, "sim", "fsm_hysteresis.png"), "tb_fsm: on the same noisy input a single comparator toggles 130 times, the hysteresis FSM once.")
 H("5.3  Complementary filter and PD controller", 2)
-P("angle = pred + (acc_angle − pred)/64 with pred = angle + rate·dt (time constant ≈ 0.32 s at 200 Hz). Accelerometer "
+P("angle = pred + (acc_angle − pred)/128 with pred = angle + rate·dt (time constant ≈ 0.26 s at 500 Hz). Accelerometer "
   "angles come from a 16-iteration CORDIC atan2 (shift-and-add, 0.002° accuracy); yaw from the magnetometer. The PD law "
   "cmd = Kp·err − Kd·rate (Kp, Kd from switches) is saturated to ±4095 and sent to the ESP32 in every frame.")
 P("**Sensor-to-cube axes.** The sensors stand vertically in the cube, so gravity lies on the sensor's −Y axis (measured "
   "ay = −0.89 g at rest). Before the filter the FPGA rotates every accelerometer, gyro and magnetometer vector into the "
   "cube's body frame: X_b = X_s, Y_b = Z_s, Z_b = −Y_s (a proper rotation, determinant +1; parameter MOUNT_VERT). "
-  "Turning the cube on the table is then yaw (wheel A) and tilting it is roll (wheel B). On the board the angles at rest "
+  "Turning the cube on the table is then measured yaw; fore-aft tilt is pitch (wheel A) and sideways tilt is roll (wheel B). On the board the angles at rest "
   "changed from roll −84° (unrotated) to roll 13° / pitch −12° (the breadboard leans slightly), confirming the mapping.")
 
 # ------------------------------------------------------------------ 6 telemetry
@@ -387,7 +387,7 @@ T(["Bytes", "Field", "Content"], [
     ["2", "LEN", "62 (31 words × 2)"],
     ["3–64", "payload", "31 × int16 little-endian: raw sensors (0–9), light (10), roll/pitch/yaw (11–13), sensor-only angles (14–16), targets (17–18), cmd_a/b (19–20), status (21), frame_count (22), light_raw (23), DAC code (24), loop-back (25), XADC rate (26), DAC rate (27), status2 (28), conversion rate (29), injected-fault count (30)"],
     ["65", "CRC-8", "poly 0x07, init 0x00, over LEN + payload (check value 0xF4 for \"123456789\")"],
-], widths=[1.6, 2.2, 12.8], caption="Frame format (66 bytes, 50 Hz, 115200 8N1 = 5.73 ms per frame, 29 % link load)", size=8)
+], widths=[1.6, 2.2, 12.8], caption="Frame format (66 bytes, 100 Hz, 460800 8N1: 1.43 ms per frame, 14.3 % link load)", size=8)
 T(["Brief baseline field", "Bytes", "Our frame"], [
     ["Start delimiter", "2", "AA 55 (identical)"],
     ["Sequence", "1", "frame_count (word 22), 16-bit"],
@@ -469,19 +469,17 @@ P("tb_fault checks the exact sample counts (flag after 40, clear after 40), the 
 if os.path.exists(ev("fusion_test.png")):
     F(ev("fusion_test.png"), "Board test: SW12 gyro-bias injection, ACC_DISAGREE flag and wheel-B enable (fault policy) on the real hardware.", width=15)
 H("7.3  Reaction-wheel attitude control (custom feature)", 2)
-F(os.path.join(FIG, "motor_placement.png"), "Reaction-wheel placement: wheel A (yaw) on the floor, axle ∥ Z; wheel B (roll) on the +X wall, axle ∥ X; magnetometer far from both motors.", width=12)
+F(os.path.join(FIG, "motor_placement.png"), "Reaction-wheel placement: wheel A (pitch) on the −Y wall, axle ∥ Y; wheel B (roll) on the +X wall, axle ∥ X; magnetometer far from both motors.", width=12)
 P("The FPGA PD controller drives two wheels through the ESP32 and an L9110S H-bridge powered from a separate USB 5 V "
-  "source (PWM capped at 70 %). Safety interlocks: wheels only run when enabled by switch, sensors OK, calibration done, "
+  "source (2 kHz PWM capped at 80 %). Safety interlocks: wheels only run when enabled by switch, sensors OK, calibration done, "
   "SUN state and no IMU/disagreement fault; the ESP32 stops both wheels if no valid frame arrives for 200 ms. "
   "tb_motor and tb_top verify the command law (cmd = 64·(target − roll) within ±6 counts) and the enable logic. " +
-  ("**Hardware bring-up (docs/evidence/motor_test*):** (1) ESP32 self-test (Serial 'M') spins each motor both ways at "
-   "60 % duty, independent of the FPGA. (2) Closed loop with Kp = 128/°: a first run with plain duty = |cmd|/4 never "
-   "exceeded 26 % and the geared motors did not start, so static-friction compensation was added (|cmd| ≥ 40 maps to "
-   "45…70 % duty). (3) Hand-held run: tilting the sensor ±21…41° about X drove wheel B at 45–70 % duty in both "
-   "directions, rotating about Z drove wheel A; in all enabled frames the command had the sign that pushes the cube "
-   "back (100 %), and the commands were exactly 0 whenever a wheel was disabled. (4) Watchdog: pulling the JA1 UART "
-   "wire stopped the frames and the ESP32 switched the wheel off, re-enabling it when frames returned. " +
-   "" if motor else
+  ("**Hardware tests.** The final ESP32 firmware maps active commands to 60–80 % duty and runs the motor self-test "
+   "at 80 %. During earlier hand-held bring-up (yaw/roll configuration), each enabled command had the restoring "
+   "sign and both commands were zero while disabled. Pulling JA1 triggered the link watchdog. "
+   "For the final pitch/roll configuration, the simulated RTL controller reduced roll overshoot from 0.81° to 0.27° "
+   "with rate feedback (Kd = 8)."
+   if motor else
    "Hand-held test: " + pending("motor bring-up with the team, see docs/hardware.md") + "."))
 if os.path.exists(ev("motor_test.png")):
     F(ev("motor_test.png"), "Board test: angle error and wheel commands while the sensor is turned by hand (Kp = 128/°).", width=15)
@@ -567,9 +565,11 @@ def mqtt_res():
     if not mqtt:
         return pending("Wi-Fi credentials, then tools/mqtt_logger.py"), "PENDING"
     n = num(r"(\d+) messages", mqtt, cast=int)
-    mean = num(r"mean ([\d.]+) ms", mqtt)
-    mx = num(r"max ([\d.]+) ms", mqtt)
-    return f"{n} messages, mean {mean:.0f} ms, max {mx:.0f} ms", "MET" if mx <= 1000 else "NOT MET"
+    publish = num(r"pub max ([\d.]+) ms", mqtt)
+    receipt = num(r"interval mean .*?max ([\d.]+) ms", mqtt)
+    return (f"{n} messages; maximum publish interval {publish:.0f} ms; "
+            f"maximum broker receipt interval {receipt:.1f} ms",
+            "MET" if publish <= 1000 else "NOT MET")
 
 
 lr, ls_ = lat_res()
@@ -581,7 +581,7 @@ T(["Metric", "Target", "Method", "Result", "Status"], [
     ["UART reliability", "< 0.1 % loss / 1000 frames", "frame_count log on two receivers, 210 s",
      f"ESP32 {E['loss_esp_lost']}/{E['loss_esp_exp']} lost, laptop {E['loss_pc_lost']}/{E['loss_pc_rx']} lost (0.000 %)", "MET"],
     ["End-to-end latency", "< 10 ms", "JA4 strobe at the IMU sample that starts the frame → ESP32 interrupt → frame CRC-checked (XADC path: + ≤ 1 ms sample age)", lr, ls_],
-    ["MQTT period", "≤ 1 s", "broker-side receipt times (tools/mqtt_logger.py)", mr, ms_],
+    ["MQTT period", "≤ 1 s", "ESP32 publish timestamps and broker receipt times", mr, ms_],
     ["CRC-8", "corrupted frame rejected", "BTND/BTNL in RTL (tb_top), host injector (10 scenarios), board buttons",
      "tb_top: exactly 1 frame rejected; injector: all PASS" + ("; board: " + btn if btn else "; board: PENDING button test"), "MET"],
     ["Hysteresis", "no chatter", "tb_fsm noise test + live LDR cover log", "sim: 1 switch vs 130 comparator toggles" + ("; board (LDR covered by hand): 5 clean transitions, none < 0.5 s apart" if ldr else "; live log PENDING"), "MET"],
@@ -607,31 +607,30 @@ H("10  Design trade-offs and limitations")
 B("**PWM DAC instead of the Pmod DA2.** 12-bit duty resolution but the analog bandwidth is set by the RC filter "
   "(2.1 Hz corner): fine for slowly varying angles and a 1 Hz test wave, not for audio-rate signals. The DA2 driver is "
   "kept and verified so the board can drive a real DA2 without RTL changes.")
-B("**ADC-based scope instead of a bench oscilloscope.** Timing is shown with FPGA counters, the ILA (real on-chip "
-  "signals) and simulation; the analog waveform with two ADCs (XADC loop-back and ESP32). Oscilloscope captures are "
-  "listed in docs/scope_checklist.md and marked where pending.")
+B("**Analog and digital measurements.** The two ADCs captured the filtered PWM output. The board ILA measured "
+  "the DA2 serial timing, PWM carrier and sample interval. The analog waveform evidence comes from the ADCs.")
 B("**CRC-8.** Detects all single-bit and odd-weight errors and all bursts ≤ 8 bits, but ~1/256 of random multi-byte "
   "corruptions pass (measured). A CRC-16 would cost one byte per frame; at our measured error rate of zero it was not needed.")
 B("**Moving average vs. IIR.** The 16-tap average has a linear phase and an exact 16 ms settling time but needs a "
   "16-word buffer; the previous IIR (1/16) needed no buffer but never fully settles. Both fit easily.")
 B("**USB-powered geared motors.** Geared TT motors and a 5 V USB supply give little reaction torque: the cube is held "
-  "by hand and the demo shows correct-direction response, not free-floating stabilisation. PWM is capped at 70 %.")
+  "by hand and the demo shows correct-direction response, not free-floating stabilisation. The final firmware caps PWM duty at 80 %.")
 B("**Accelerometer offset.** Our MPU6500 reads |a| = 0.86 g at rest; the shake band was set from measured values, "
   "not from the datasheet ideal of 1 g.")
-B("**Latency definition.** The brief asks for FPGA sample → ESP32 output. Frames are started by every 4th IMU sample "
+B("**Latency definition.** The brief asks for FPGA sample → ESP32 output. Frames are started by every 5th IMU sample "
   "(right after the filter update, a few µs), and the JA4 strobe fires at that moment; the ESP32 timestamps the strobe "
   "in an interrupt and the end point is the frame passing its CRC (also visible on the D3 debug pin). So the measured "
   "value is IMU sample → ESP32 has the data. The XADC value in the same frame is at most 1 ms older (1 kHz sampling), "
-  "so the XADC-path worst case is the measured maximum + 1 ms. A 25 ms fallback timer keeps frames flowing if the IMU "
+  "so the XADC-path worst case is the measured maximum + 1 ms. A 12.5 ms fallback timer keeps frames flowing if the IMU "
   "fails (tb_top step 6).")
 B("**Wi-Fi side effects on timing.** With a wrong/missing Wi-Fi password the ESP32 rescans every 2.8 s, which stalled "
   "frame parsing to 11.8 ms max (docs/evidence/latency_wifiretry_*); with the network joined, modem sleep off and the "
-  "UART task woken by the driver, the maximum is below 7.5 ms.")
+  "UART task woken by the driver, the measured maximum is 7.60 ms.")
 
 # ------------------------------------------------------------------ 11 reproducibility
 H("11  Reproducibility")
 T(["Step", "Command"], [
-    ["Simulate (12 testbenches)", "bash sim/run.sh all   (Verilator ≥ 5; oss-cad-suite works without root)"],
+    ["Simulate (14 testbenches)", "bash sim/run.sh all   (Verilator ≥ 5; oss-cad-suite works without root)"],
     ["Build bitstream", "vivado -mode batch -source vivado/build.tcl   → vivado/build_cubesat/…/top_cubesat.bit"],
     ["Debug build + ILA captures", "vivado -mode batch -source vivado/build_ila.tcl; vivado -mode batch -source vivado/ila_capture.tcl"],
     ["ESP32 firmware", "arduino-cli lib install PubSubClient; cp secrets.example.h secrets.h (edit); arduino-cli compile/upload --fqbn arduino:esp32:nano_nora arduino/cubesat_telemetry"],

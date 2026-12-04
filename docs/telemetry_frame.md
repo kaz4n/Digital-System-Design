@@ -18,7 +18,7 @@ UART 460800 baud, 8N1, 100 frames per second (one frame every 5th IMU sample at 
 | Brief field (bytes) | Our frame |
 |---|---|
 | Start delimiter `AA 55` (2) | bytes 0–1, identical |
-| Sequence (1) | word 22 `frame_count`, 16 bit (wraps after 21.8 min instead of 5 s) |
+| Sequence (1) | word 22 `frame_count`, 16 bit (wraps after 10.9 min at 100 Hz) |
 | Primary value (2) | word 11 `roll`, Q9.7 degrees (the tilt estimate of Topic B) |
 | Auxiliary value (2) | word 10 `light` (XADC, UQ12.0) and word 24 `dac` (DAC command) |
 | Status (1) | words 21 `status` and 28 `status2` (validity, FSM states, wheel enables, fault flags) |

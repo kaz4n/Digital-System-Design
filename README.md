@@ -118,3 +118,5 @@ All numbers come from logs in `docs/evidence/` made by the scripts in `tools/`.
 | Fault detection | SW12 gyro-bias injection: ACC_DISAGREE, wheels off, recovers; DAC loop-back check (DAC_FAULT) |
 | Sun sensor | LDR → SUN/ECLIPSE FSM; the ESP32 times sunrises/sunsets and shows the orbit position |
 | Reaction wheels | levelling: wheel A ← pitch, wheel B ← roll; closed loop in simulation (`tb_wheel_loop`); 60–80 % duty, 2 kHz PWM, 200 ms watchdog |
+| Dashboard | live on the board; four states captured during the guided session (`docs/evidence/dashboard_states.png`) |
+| Scope evidence | bench oscilloscope (TBS1202B): PWM DAC 163.8 µs / 6.104 kHz, motor PWM 2.000 kHz (`docs/evidence/scope/`); ADC scope view of the filtered output; ILA at 25 MS/s |

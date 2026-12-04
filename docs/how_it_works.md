@@ -9,7 +9,7 @@ A tour of each block, in the order data flows through them. Every block has its 
                             └──────────────┘                 │ (CORDIC + CF)  │                └──────────────────┘         └──────────┘
  LDR ── XADC ── light_sensor ─────────────────┐             └───────┬────────┘
                                                ▼                     ▼
-                                   telemetry_framer (100 Hz) ─ uart_transmitter ── ESP32 ─┬─ Wi-Fi ── browser
+                                   telemetry_framer (100 Hz) ── uart_transmitter ── ESP32 ─┬─ Wi-Fi ── browser
                                                                                           └─ PWM ── motor driver
 ```
 
@@ -32,9 +32,9 @@ Commands: `START`, `WRITE` (send 8 bits, read the ACK), `READ` (read 8 bits, sen
 ## 3. `sensor_reader`: the job list
 A state machine that strings commands together into transactions:
 - **Write a register:** `START, 0x68+W, reg, value, STOP`
-- **Read registers:** `START, 0x68+W, 0x3B, START, 0x68+R, 14 × READ, STOP`. The MPU6500 (same register map as the MPU6050) auto-increments the register number, so one read gets accel, temperature and gyro.
+- **Read registers:** `START, 0x68+W, 0x3B, START, 0x68+R, 14 × READ, STOP`. The MPU6500 auto-increments the register number, so one read gets accel, temperature and gyro.
 
-After reset it waits 100 ms, wakes the MPU6500 (it powers up asleep!), sets its low-pass filter, and configures the magnetometer. Then, 500 times a second, it reads 14 + 6 bytes and puts the bytes back together into 16-bit values. The MPU is high-byte-first; the QMC5883L is low-byte-first. If a device doesn't ACK its address, `mpu_ok` / `mag_ok` goes low.
+After reset it waits 100 ms, wakes the MPU6500 (it powers up asleep!), sets its low-pass filter, and configures the magnetometer. Then, 500 times a second, it reads 14 + 6 bytes and puts the bytes back together into 16-bit values. The MPU6500 is high-byte-first; the QMC5883P is low-byte-first. If a device doesn't ACK its address, `mpu_ok` / `mag_ok` goes low.
 
 ## 4. `cordic_atan2`: angles without a divider or multiplier
 To turn the accelerometer reading into an angle we need `atan2(y, x)`. CORDIC rotates the vector (x, y) towards the x axis in 16 smaller and smaller steps. Step *i* rotates by ±atan(2⁻ⁱ) degrees, and that rotation only needs **shifts and adds**:
@@ -60,18 +60,18 @@ The complementary filter keeps the best of both:
 
 ```
 pred  = angle + rate × dt                 (follow the gyro)
-angle = pred + (acc_angle − pred) / 128   (slowly pull towards the accelerometer)
+angle = pred + (acc_angle − pred) / 128    (slowly pull towards the accelerometer)
 ```
 
-Dividing by 128 is `>>> 7` (K_ACC = 7), so no divider is needed. Each sample corrects 1/128 of the error: with 500 samples/s that is a time constant of about 0.26 s.
+The roll/pitch correction uses an arithmetic right shift by seven. At 500 samples/s, correcting 1/128 of the error per sample gives a time constant of about 0.26 s.
 
 **Fixed-point formats** (this is where your modules are used):
 
 | Signal | Format | Why |
 |---|---|---|
 | raw sensor | Q16.0 (int16) | what the chip gives |
-| angles inside | **Q16.16** (32-bit) | the gyro adds tiny steps (0.00004° per gyro count per sample) that would vanish in fewer fraction bits |
-| `rate × dt` | `fp_mult`: Q17.0 × UQ(−14).32 → Q16.16 | dt/131 = 1.5·10⁻⁵ (dt = 2 ms) needs 32 fraction bits to be accurate |
+| angles inside | **Q16.16** (32-bit) | the gyro adds tiny steps (0.0000153° per gyro count per sample) that would vanish in fewer fraction bits |
+| `rate × dt` | `fp_mult`: Q17.0 × UQ(−14).32 → Q16.16 | dt/131 = 1.53·10⁻⁵ needs 32 fraction bits to be accurate |
 | telemetry angles | **Q9.7** (16-bit) via `fixed_point_converter` | ±256° range, 0.008° steps, half the bytes; round-half-even + saturation from your converter |
 
 **Gyro calibration:** after reset, 256 samples are averaged with the cube still. That average is the gyro's bias (its reading when not moving), and it is subtracted from then on. Angles also wrap to ±180°, so yaw can go round and round.

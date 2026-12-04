@@ -1,0 +1,107 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{graphicx,booktabs,xcolor,tabularx,float,array,amsmath}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem,fancyhdr,titlesec}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\definecolor{kublue}{HTML}{0047BA}
+\titleformat{\section}{\large\bfseries\color{kublue}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{kublue}}{\thesubsection}{0.6em}{}
+\setlist{itemsep=1pt,topsep=3pt}
+\setlength{\parskip}{4pt}\setlength{\parindent}{0pt}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\footnotesize CCEN408 CubeSat Attitude Platform \textperiodcentered{} page \thepage}
+\graphicspath{{../../evidence/}{../../evidence/sim/}{../../evidence/ila/}{../fig/}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.15}
+\input{numbers.tex}
+\newcommand{\fig}[3][\linewidth]{\begin{figure}[H]\centering\includegraphics[width=#1]{#2}\caption{#3}\end{figure}}
+
+
+\begin{document}
+{\small CCEN408 Digital System Design \hfill Fall 2026}\par
+{\Huge\bfseries\color{kublue} CubeSat Attitude Platform}\par
+{\large Topic B equivalent: real-time attitude visualization and telemetry}\par
+Tarek Alhafez \quad Abdulaziz Alameri \quad Yousef Alawadi
+\section*{Project objective}
+When the cube tilts, the Nexys A7 estimates its orientation and calculates a restoring command for each of two reaction wheels. The Arduino Nano ESP32 drives the motors and shows the sensor readings, commands and fault flags on a live web dashboard. Covering the light-dependent resistor (LDR) simulates eclipse and switches off the wheels.
+\begin{figure}[H]\centering
+\includegraphics[height=4.0cm]{setup_1.jpg}\hspace{0.7cm}
+\includegraphics[height=4.0cm]{setup_3.jpg}\hspace{0.7cm}
+\includegraphics[height=4.0cm]{setup_2.jpg}
+\caption{Cube frame and motor assembly, vertical sensor breadboard, and the motion sensors used in the demonstrator.}\end{figure}
+\section*{System architecture}
+The FPGA reads an MPU6500 IMU and a QMC5883P magnetometer on a shared open-drain I\textsuperscript{2}C bus. Its XADC reads the LDR divider and a second analog channel for the DAC loop-back. Clock enables schedule acquisition, filtering, control and telemetry on one 25 MHz clock. The FPGA sends a complete snapshot to the ESP32 over UART so that variations in Wi-Fi delivery do not determine the control calculation.
+\begin{figure}[H]\centering\includegraphics[width=0.91\linewidth,height=5.4cm,keepaspectratio]{architecture.png}\caption{Signal flow from the physical inputs through FPGA control to motor drive and wireless telemetry.}\end{figure}
+\clearpage
+\section*{FPGA implementation and module interfaces}
+\small 
+\begin{tabularx}{\linewidth}{@{}lLL@{}}\toprule
+Module & Ports & Timing / handshake\\\midrule
+\texttt{xadc\_reader} & VAUX3/10 pins $\to$ conv\_valid, conv\_chan, conv\_code[11:0] & pulse per conversion, DRP read at EOC\\
+\texttt{light\_sensor} & conversions $\to$ sample\_valid, light\_raw, light, dac\_meas & 1~kHz clock enable, 1-clock sample\_valid\\
+\texttt{moving\_average} & in\_valid, in[11:0] $\to$ out\_valid, out[11:0] & one output per input\\
+\texttt{hysteresis\_fsm} & in\_valid, value $\to$ state, changed & one decision per sample\\
+\texttt{i2c\_master} & cmd, byte, ack $\to$ done, rd\_byte, ack\_received; SCL/SDA open drain & valid/ready per command\\
+\texttt{sensor\_reader} & $\to$ sample\_valid, ax\ldots mz, mpu\_ok, mag\_ok & 500~Hz job timer; NACK clears *\_ok\\
+\texttt{attitude\_filter} & raw vectors, acc\_trust $\to$ out\_valid, roll/pitch/yaw & FSM around one CORDIC\\
+\texttt{fault\_monitor} & raw vectors, angles $\to$ shake, acc\_disagree, mag\_fault, imu\_fault & per sample\\
+\texttt{dac\_monitor} & code, dac\_meas $\to$ dac\_fault & per XADC sample\\
+\texttt{attitude\_controller} & angles, targets, rates, gains $\to$ cmd\_a, cmd\_b & on out\_valid, saturates $\pm4095$\\
+\texttt{pwm\_dac}, \texttt{da2\_driver} & code $\to$ PWM pin; value\_a/b $\to$ SYNC, SCLK, DINA, DINB & duty at period end; valid/ready\\
+\texttt{telemetry\_framer} & send, words, inject\_* $\to$ bytes & valid/ready to the UART\\\bottomrule
+\end{tabularx} \normalsize
+\subsection*{Digital sensors and attitude estimation}
+The sensor reader schedules the IMU at 500 Hz on a roughly 390 kHz I\textsuperscript{2}C bus. It issues a register address, repeated START and burst read. A missing ACK clears the corresponding sensor-valid flag. The filter rotates the vertically mounted sensor axes into the cube frame, integrates the bias-corrected gyro and uses accelerometer tilt and magnetic heading to correct drift. A shared 16-step CORDIC calculates angles. For each roll or pitch update, the complementary filter adds one 128th of the difference between the accelerometer angle and the gyro prediction.
+\subsection*{Control, actuation and faults}
+The control law is $u=K_p(\theta_{target}-\theta)-K_d\omega$. Switches set the gains. Wheel A responds to pitch, wheel B to roll, and yaw is measured. The FPGA saturates each command at $\pm4095$. The ESP32 maps each command to the L9110S H-bridge at 2 kHz, with 60--80\% running duty to overcome static friction. A 200 ms valid-frame watchdog stops both motors on link loss.
+\par Two separate state machines use hysteresis. SUN requires filtered light above 500 counts and ECLIPSE requires below 250, with a 100 ms dwell. The tilt alarm sets above $20^\circ$ and clears below $15^\circ$. The FPGA also cross-checks attitude against the accelerometer and suppresses wheel output on a sustained disagreement.
+\clearpage
+\section*{Mixed-signal path and fixed-point arithmetic}
+The XADC samples the LDR divider on VAUX3 and the filtered DAC output on VAUX10. A 1 kHz enable delivers one valid sample per millisecond to the filter. The 16-sample moving average subtracts the oldest sample, adds the newest and shifts the running sum right by four. A step settles in 16 ms.
+\small 
+\begin{tabularx}{\linewidth}{@{}llL@{}}\toprule
+Quantity & Format & Range and overflow\\\midrule
+XADC code & UQ12.0 & 0\ldots4095 = 0\ldots1.0~V, 244~\textmu V per LSB, clips at 1~V\\
+Moving-average sum & UQ16.0 & $16\times4095 = 65520 < 2^{16}$, cannot overflow; output = sum $\gg 4$\\
+Raw accel / gyro & Q16.0 & 16384 LSB/g, 131 LSB/(\textdegree/s)\\
+Angles in the filter & Q16.16 deg & $\pm180^\circ$, wrapped\\
+Telemetry angles & Q9.7 deg & $\pm256^\circ$, 0.0078\textdegree, rounding and saturation\\
+Wheel commands & S13 & $-4095\ldots4095$, saturated\\
+DAC code & UQ12.0 & every source saturated to 0\ldots4095\\
+Roll to DAC & $2048 + (\text{roll}_{q7}\cdot182)\gg10$ & $\pm90^\circ\to0\ldots4095$, saturated beyond\\
+$|a|^2$, $|m|^2$ & UQ32.0 & $3\cdot32768^2 < 2^{32}$\\\bottomrule
+\end{tabularx} \normalsize
+\subsection*{Analog output and readback}
+The hardware uses the instructor-approved 12-bit PWM DAC and RC filter. A second XADC channel reads the filtered voltage back into the FPGA on every sample. The FPGA can select roll, light, wheel command or a triangle as its source. The measured loop-back gain was 0.6574 XADC counts per commanded DAC count, with correlation 0.998. A separate ESP32 ADC measurement agreed within 3.6\%. The team also implemented the DA2 transmitter and checked its digital timing in simulation and with the on-chip integrated logic analyzer (ILA).
+\begin{figure}[H]\centering\includegraphics[width=0.92\linewidth,height=6.4cm,keepaspectratio]{esp32_burst.png}\caption{ESP32 ADC capture of the physical RC output at 10 kS/s. The measured triangle spans 676 mV peak to peak with a 1.012 s period.}\end{figure}
+\clearpage
+\section*{Telemetry and verification}
+The FPGA sends 100 frames/s at 460800 baud, 8N1. Each 66-byte frame starts with \texttt{AA 55} and a length byte of 62. The payload contains 31 little-endian words including the frame counter, attitude, light, target angles, commands and status. CRC-8 (polynomial 0x07, initial value zero) covers the length and payload. A dedicated ESP32 task validates frames. After a bad length or CRC it rescans buffered bytes for the next header. Valid frames drive the dashboard and motor outputs. The dashboard shows fused angles, SUN/ECLIPSE state, the commanded and measured DAC output, and link error counters. The FPGA supplies sensor and control values; the ESP32 computes link statistics from the incoming frames. The ESP32 publishes JSON to \texttt{ccen408/cubesat/telemetry} twice per second.
+\subsection*{Simulation and board checks}
+Vivado met timing at 25~MHz with +\WNS~ns worst setup slack. All 14 self-checking benches passed; the integrated bench decoded 83 valid frames and checked the wheel interlocks. Tests covered the XADC with step, ramp, sine and noise inputs; the DA2 serial interface and PWM timing; the controller and filter; UART framing and CRC rejection; and an end-to-end run with behavioral I\textsuperscript{2}C sensors. In the noisy threshold test a single comparator toggled 130 times while the hysteresis FSM changed once. The complete log is in \texttt{docs/evidence/build/testbench\_results.txt} inside the source archive.
+\begin{figure}[H]\centering\includegraphics[width=0.93\linewidth,height=5.6cm,keepaspectratio]{ila_i2c.png}\caption{On-board ILA capture. The master writes register 0x3B, repeats START, reads 14 sensor bytes, NACKs the final byte and sends STOP.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.88\linewidth,height=5.1cm,keepaspectratio]{fusion_test.png}\caption{Injecting a gyro bias with SW12 raised the disagreement flag after 0.50 s. Wheel B stayed disabled while flagged. The fault cleared 0.51 s after injection ended.}\end{figure}
+\clearpage
+\section*{Measured results and limitations}
+\begin{tabularx}{\linewidth}{@{}p{2.9cm}p{2.3cm}L@{}}\toprule
+Measure & Course target & Recorded result and method\\\midrule
+XADC sampling & $\geq500$ Hz & 1000 Hz; the ILA measured 1000.0 $\mu$s between valid pulses.\\
+DAC update & $\geq100$ Hz & 1000 updates/s; PWM carrier 6.10 kHz. DA2 SYNC stayed low for 2.56 $\mu$s across 16 clock periods.\\
+UART delivery & $<0.1\%$ loss & Zero gaps in 21,016 ESP32 frames and 21,004 laptop frames in the 210 s test. Each count uses the sequence range observed by that receiver.\\
+Sample-to-frame delay & $<10$ ms & Median 2.96 ms; 99th percentile 3.04 ms; maximum 7.60 ms. JA4 marks the IMU sample and the ESP32 timestamps frame validation.\\
+MQTT publishing & $\leq1$ s & 242 messages; zero sequence gaps. ESP32 publication interval peaked at 501 ms. Two broker receipt gaps exceeded 1 s; the longest was 1.74 s.\\
+CRC recovery & Reject bad frames & The board injected four payload faults and fifteen sync faults. The ESP32 reported both error types and received 1482 valid frames during the run.\\\bottomrule
+\end{tabularx}
+\subsection*{Wheel response and operating limits}
+In closed-loop simulation, adding rate feedback ($K_d=8$) reduced roll overshoot from $0.81^\circ$ to $0.27^\circ$. Both cases settled within $\pm2^\circ$ in roughly 1.2 s. On the bench, the team checked the restoring direction and confirmed that disconnecting UART stopped the wheels. The settling and overshoot values describe the simulated free-body response. The eclipse display estimates phase from successive simulated sunrises; the estimate depends on the interval used to cover and uncover the LDR.
+\par Analog waveform evidence comes from the two ADCs and digital timing from the ILA. The DA2 measurements cover its digital interface; the physical analog capture is from the installed PWM DAC. Separately, Wi-Fi jitter accounts for the variation between publication and broker receipt times.
+\subsection*{Team contributions}
+\textbf{Tarek Alhafez} developed the project concept, calculations, FSMs, attitude estimation, wheel controller, DAC, telemetry processing, firmware and dashboard, and integrated the system. He handled the remaining project work.\par
+\textbf{Abdulaziz Alameri} implemented the FPGA--ESP32 UART connection and the I\textsuperscript{2}C sensor interface to the FPGA.\par
+\textbf{Yousef Alawadi} designed the 3D CubeSat body, wired the motors and worked on the LDR subsystem.\par
+\textbf{AI use.} The team identifies the ESP32 firmware, web dashboard, selected testbenches and related verification as the areas of AI assistance during implementation. The team disputes an earlier log that also attributes FPGA logic to the assistant. The AI-use record identifies the disputed entries and records assistance with submission preparation. See \texttt{docs/ai\_use\_log.md}.
+\end{document}

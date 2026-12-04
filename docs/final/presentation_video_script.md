@@ -1,6 +1,6 @@
 # CubeSat Attitude Platform · Five-minute presentation script
 
-Use the 11-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are slide-change cues, and the italic text is a visual cue. Aim for about 125 words per minute, with a breath between slides.
+Use the 10-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are slide-change cues, and the italic text is a visual cue. Aim for about 125 words per minute, with a breath between slides.
 
 ### 0:00–0:22 · Slide 1 · Tarek Alhafez
 
@@ -32,11 +32,11 @@ Use the 11-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are s
 
 *Point to the frame diagram and the two frame counts.*
 
-> My UART link carries one hundred frames per second. Each frame starts with two recognizable bytes and ends with a CRC, which lets the receiver check for corruption. We deliberately damaged payload bytes and frame headers. On the board, the receiver rejected all nineteen injected errors and recovered. In the loss test, both receivers recorded all twenty-one thousand and sixteen frames.
+> My UART link carries one hundred frames per second. Each frame starts with two recognizable bytes and ends with a CRC, which lets the receiver check for corruption. We deliberately damaged payload bytes and frame headers. On the board, the receiver rejected all nineteen injected errors and recovered. In the loss test, the ESP32 received all twenty-one thousand and sixteen frames, and the laptop received all twenty-one thousand and four in its own capture.
 
 ### 2:53–3:20 · Slide 7 · Tarek
 
-> How fast did it respond? The FPGA sampled the analog input and updated the output one thousand times per second. The longest measured delay from a motion sample to a valid frame at the ESP32 was seven point six milliseconds, inside our ten-millisecond target. All fourteen self-checking testbenches passed, including the test that exercises the full FPGA pipeline.
+> How fast did it respond? The FPGA sampled the analog input and updated the output one thousand times per second. The longest measured delay from a motion sample to a valid frame at the ESP32 was seven point six milliseconds, inside our ten-millisecond target. All fourteen testbenches passed. The integration test decoded eighty-three valid frames and checked that a sensor fault disabled the wheels.
 
 ### 3:20–3:45 · Slide 8 · Tarek
 
@@ -48,9 +48,9 @@ Use the 11-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are s
 
 *Point to the wheel placement, then to the two curves.*
 
-> I designed the 3D CubeSat body and wired the motors. One wheel acts on yaw and the other on roll. When a motor speeds up its wheel, the cube feels a torque in the opposite direction. On the bench, we tilted the cube and checked that the wheel responded in the restoring direction. The curves here are from simulation. Adding gyro-rate feedback reduced the overshoot from about six tenths of a degree to three tenths.
+> I designed the 3D CubeSat body and wired the motors. One wheel acts on pitch and the other on roll. When a motor speeds up its wheel, the cube feels a torque in the opposite direction. On the bench, we tilted the cube and checked that the wheel responded in the restoring direction. The curves here are from simulation. Adding gyro-rate feedback reduced the overshoot from about eight tenths of a degree to just under three tenths.
 
-### 4:20–4:55 · Slide 10 · All three
+### 4:20–5:00 · Slide 10 · All three
 
 *Keep the team slide visible through both handoffs.*
 
@@ -60,8 +60,6 @@ Use the 11-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are s
 
 > **Tarek:** I developed the project concept, the calculations and state machines, integrated the system, and built the dashboard. Together, we traced a physical tilt from the sensor to the wheel’s response.
 
-### 4:55–5:00 · Slide 11 · Tarek
+> **Tarek:** Thank you for watching.
 
-> Thank you for watching.
-
-*Hold the closing slide until 5:00.*
+*Hold the team slide until 5:00.*
