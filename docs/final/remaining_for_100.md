@@ -14,18 +14,20 @@ The hardware recording uses the physical cube, motor driver and live dashboard. 
 
 ## Instructor-style assessment
 
-My estimate is **97/100** if both recordings demonstrate the operating system, all three members explain their own work, and the instructor accepts the substitutions recorded in the report. The upload folder still needs the two team recordings. The rubric gives 60 points for the baseline and 40 for two approved advanced features.
+My estimate is **99/100** if both recordings demonstrate the operating system, all three members explain their own work, and the instructor accepts the substitutions recorded in the report. The upload folder still needs the two team recordings. The rubric gives 60 points for the baseline and 40 for two approved advanced features.
 
 | Criterion | Estimate | Evidence and grading judgment |
 |---|---:|---|
-| XADC acquisition and scaling | 9/10 | 12-bit VAUX3/10 data, documented scaling and 1 kHz ILA capture. The LDR divider can clip at extreme brightness. The eclipse thresholds and observed transitions fall within range. |
+| XADC acquisition and scaling | 10/10 | All rubric items have evidence. The ILA measured the 1 ms handshake period. The highest raw LDR code in 6,000 logged frames was 3,577 of 4,095. The 250/500 thresholds correspond to 61/122 mV. Extreme brightness can still clip the divider. |
 | Digital sensor interface | 10/10 | The actual MPU register transaction includes a repeated START, data, final NACK and STOP. The simulation also exercises a missing sensor. |
-| Analog output | 9/10 | The approved PWM/RC path has scope, ADC and calibration evidence. The DA2 serial transaction is captured separately. Probe settings limit the voltage conclusions from the photographs. |
+| Analog output | 10/10 | Under the recorded approval for PWM/RC, the bench scope captures the analog waveform, a separate ADC measures 0.676 V peak-to-peak, and the FPGA updates at 1 kHz. For DA2, the ILA shows a 16-bit word in 2.56 µs and the simulation verifies clamping and timing. |
 | FPGA filtering and control | 10/10 | Step/noise benches and board logs quantify hysteresis. The two-axis controller has both model and board evidence. |
 | FPGA–ESP32 telemetry | 9/10 | Each receiver logged over 21,000 frames without a sequence gap. On-board timing ends at CRC acceptance. Simulation measured at most 2.32 µs from completed IMU sample to frame latch. The brief specifies ESP32 serial output. |
 | Verification and integration | 10/10 | Module and integration benches, reproducible builds, post-route timing and individual contributions. This estimate assumes the recordings and defense are complete. |
 | Live dashboard | 20/20 | The board captures show live sensor data, actuator commands, DAC and link status during four distinct test conditions. |
 | Sensor fusion and fault detection | 20/20 | A known gyro bias causes a measured disagreement, inhibits the wheels, and clears after release. The same capture contains the fault and actuator response. |
+
+The remaining uncertainty is the physical serial-output endpoint. The stored USB logs establish which frames reached the laptop. The logger reads blocks before assigning host timestamps, so those timestamps cannot resolve per-frame output latency to 10 ms. If that exact endpoint is required, use a common-clock capture from the FPGA sample to the agreed output event for the same numbered frame.
 
 ### Three answers worth rehearsing
 

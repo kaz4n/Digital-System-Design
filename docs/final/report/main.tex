@@ -150,8 +150,7 @@ real-number law, closed-loop wheel model.
 \item \textbf{UART and framer:} bit timing, CRC against a Python reference, injected faults.
 \item \textbf{Whole system:} tb\_top exercises injected faults. With board clock, bus rates and mounting, tb\_top\_ship decodes 360 valid frames at 10.000~ms intervals. Startup and calibration are shortened. A 10\textdegree{} pitch or roll commands $-160$ on the corresponding wheel.
 \end{itemize}
-On the board an ILA (25~MS/s) captured a real I\textsuperscript{2}C transaction, the DA2 frame, the PWM period
-(163.84~\textmu s) and \texttt{sample\_valid} every 1000.0~\textmu s.
+The 25~MS/s on-chip analyzer captured an I\textsuperscript{2}C read and a DA2 word (\texttt{0x0D60}): 16 bits in a 2.56~\textmu s SYNC window. The DAC model decoded 22 frames, including out-of-range inputs clamped to 0 or 4095.
 
 % ------------------------------------------------------------------ 5
 \section{Hardware results}
@@ -178,8 +177,7 @@ output after the RC filter: 1~Hz triangle. (c) LDR input stepping when the light
 
 \textbf{Board session (final build).} A script gave cues to the operator and logged every frame:
 \begin{itemize}
-\item \textbf{Sun sensor:} varying the light over 60~s $\to$ 8 clean SUN/ECLIPSE transitions at 225--242 and
-501--510 counts, none closer than 0.5~s.
+\item \textbf{Sun sensor:} the largest raw code among 6000 logged frames was 3577 (0.873~V), below full scale. Eight transitions crossed the filtered thresholds of 250 and 500 counts (61 and 122~mV); none were closer than 0.5~s.
 \item \textbf{Link faults:} BTND and BTNL $\to$ the ESP32 counted +1 CRC and +1 header error and kept receiving.
 \item \textbf{Fusion fault:} SW12 on $\to$ fused roll 15\textdegree{} off, ACC\_DISAGREE after 0.81~s, wheels off in
 every flagged frame, cleared 0.5~s after SW12 off.

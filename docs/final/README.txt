@@ -93,6 +93,7 @@ Build and run
 Finding the evidence in Source/docs/evidence/
 --------------------------------------------
 XADC, I²C and DA2 timing       ila/ila_measurements.txt and the underlying ILA CSVs
+LDR input range                live_test.csv, light_raw column (6,000 frames)
 Analog calibration             loopback_triangle_summary.txt and esp32_burst_summary.txt
 Oscilloscope waveforms         scope/ (DAC carrier, triangle, LDR and motor drive)
 Dashboard and fault policy     dashboard_states.png and fusion_test_summary.txt
