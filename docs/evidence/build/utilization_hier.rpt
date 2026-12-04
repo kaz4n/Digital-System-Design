@@ -1,0 +1,43 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Fri Dec  4 15:08:32 2026
+| Host         : kaz4n-ThinkPad-X1-Carbon-Gen-9 running 64-bit Ubuntu 22.04.5 LTS
+| Command      : report_utilization -hierarchical -hierarchical_depth 2 -file docs/evidence/build/utilization_hier.rpt
+| Design       : top_cubesat
+| Device       : xc7a100tcsg324-1
+| Speed File   : -1
+| Design State : Routed
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++-----------------+---------------------+------------+------------+---------+------+------+--------+--------+------------+
+|     Instance    |        Module       | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
++-----------------+---------------------+------------+------------+---------+------+------+--------+--------+------------+
+| top_cubesat     |               (top) |       4522 |       4522 |       0 |    0 | 2522 |      0 |      0 |         19 |
+|   (top_cubesat) |               (top) |          2 |          2 |       0 |    0 |    4 |      0 |      0 |          0 |
+|   u_core        |        cubesat_core |       4520 |       4520 |       0 |    0 | 2518 |      0 |      0 |         19 |
+|     (u_core)    |        cubesat_core |         56 |         56 |       0 |    0 |  233 |      0 |      0 |          0 |
+|     u_att       |     attitude_filter |       3067 |       3067 |       0 |    0 |  565 |      0 |      0 |          5 |
+|     u_ctrl      | attitude_controller |        385 |        385 |       0 |    0 |   26 |      0 |      0 |          6 |
+|     u_dac_src   |          dac_source |         64 |         64 |       0 |    0 |   26 |      0 |      0 |          1 |
+|     u_display   |   seven_seg_display |         73 |         73 |       0 |    0 |   66 |      0 |      0 |          0 |
+|     u_fault     |       fault_monitor |         54 |         54 |       0 |    0 |  102 |      0 |      0 |          6 |
+|     u_framer    |    telemetry_framer |        207 |        207 |       0 |    0 |  485 |      0 |      0 |          0 |
+|     u_light     |        light_sensor |        116 |        116 |       0 |    0 |  278 |      0 |      0 |          0 |
+|     u_rate_conv |        rate_counter |         13 |         13 |       0 |    0 |   57 |      0 |      0 |          0 |
+|     u_rate_dac  |      rate_counter_3 |         13 |         13 |       0 |    0 |   57 |      0 |      0 |          0 |
+|     u_rate_xadc |      rate_counter_4 |         13 |         13 |       0 |    0 |   57 |      0 |      0 |          0 |
+|     u_sensors   |       sensor_reader |        258 |        258 |       0 |    0 |  350 |      0 |      0 |          0 |
++-----------------+---------------------+------------+------------+---------+------+------+--------+--------+------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+
