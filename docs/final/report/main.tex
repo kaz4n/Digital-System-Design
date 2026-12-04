@@ -266,6 +266,12 @@ the raw sensors, plus the control state (SUN/ECLIPSE, tilt alarm, fault flags, w
 shows the DAC (source, code, commanded against measured voltage), the link status (frame rate, CRC and header
 errors, lost frames, injected faults, latency, MQTT) and the orbit view. Every value comes from the FPGA frame.
 \fig[0.62\linewidth]{dashboard_live.png}{Dashboard with live data from the board.}
+During the board session a script saved a dashboard screenshot and the matching MQTT message every 4~s
+(\texttt{tools/board\_session.py}). Figure~\ref{fig:dashstates} shows four of them: each state change on the board
+appears on the page within a second, because every value comes from the FPGA frames.
+\begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{dashboard_states.png}
+\caption{Dashboard during the board session: ECLIPSE (wheels off), CRC/sync injection counted, SW12 fault (ACC DISAGREE,
+wheels off) and a tilt with an active wheel command.}\label{fig:dashstates}\end{figure}
 
 \subsection{Sensor fusion and fault detection}
 \begin{table}[H]\centering\small

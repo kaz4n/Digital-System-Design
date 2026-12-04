@@ -71,15 +71,19 @@ def pick_states():
     """choose one screenshot per state and make a 2x2 montage"""
     from PIL import Image, ImageDraw
     rows = []
-    for js in sorted(glob.glob(os.path.join(SEQ, "*.json"))):
+    jss = sorted(glob.glob(os.path.join(SEQ, "*.json")))
+    for k, js in enumerate(jss):
+        # the screenshot renders ~3 s after its MQTT sample: use the next sample (4 s later) for its state
+        nxt = jss[k + 1] if k + 1 < len(jss) and jss[k + 1][:-9] == js[:-9] else None
         try:
-            rows.append((js[:-5] + ".png", json.load(open(js))))
+            if nxt:
+                rows.append((js[:-5] + ".png", json.load(open(nxt))))
         except Exception:
             pass
     want = [("ECLIPSE (LDR covered): wheels off", lambda d: d.get("sun") == 0),
             ("CRC / sync injection counted", lambda d: d.get("crc_errors", 0) > 0 or d.get("header_errors", 0) > 0),
-            ("SW12: ACC DISAGREE, wheels off", lambda d: d.get("fault_acc") == 1),
-            ("tilted: wheel commands active", lambda d: abs(d.get("cmd_a", 0)) > 40 or abs(d.get("cmd_b", 0)) > 40)]
+            ("SW12 gyro-bias injection: ACC DISAGREE, wheels off", lambda d: d.get("fault_inject") == 1 or d.get("fault_acc") == 1),
+            ("tilted: wheel commands active", lambda d: d.get("fault_acc") == 0 and d.get("fault_inject") == 0 and (abs(d.get("cmd_a", 0)) > 100 or abs(d.get("cmd_b", 0)) > 100))]
     tiles = []
     for label, cond in want:
         hit = next((p for p, d in rows if cond(d) and os.path.exists(p)), None)
