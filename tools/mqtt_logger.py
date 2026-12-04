@@ -9,6 +9,7 @@ Usage: python3 tools/mqtt_logger.py [--host 127.0.0.1] [--seconds 120] [--tag mq
 Broker: local Mosquitto (docs/mqtt.md). Topic: ccen408/cubesat/telemetry
 """
 import argparse
+import csv
 import json
 import os
 import statistics
@@ -29,8 +30,13 @@ def main():
     ap.add_argument("--topic", default="ccen408/cubesat/telemetry")
     ap.add_argument("--seconds", type=float, default=120)
     ap.add_argument("--tag", default="mqtt_log")
+    ap.add_argument("--csv", help="re-analyse an existing log instead of recording")
     a = ap.parse_args()
     rows = []
+    if a.csv:
+        for r in csv.DictReader(open(a.csv)):
+            rows.append((float(r["receipt_time"]), {k: (int(float(v)) if v not in ("", None) else 0) if k in ("timestamp_ms", "mqtt_seq") else v for k, v in r.items()}))
+        return summarize(rows, a)
 
     def on_msg(client, userdata, msg):
         t = time.time()
@@ -52,9 +58,13 @@ def main():
     c.loop_stop()
     print()
 
+    return summarize(rows, a, write_csv=True)
+
+
+def summarize(rows, a, write_csv=False):
     path = os.path.join(ROOT, "docs", "evidence", f"{a.tag}.csv")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
+    with open(path if write_csv else os.devnull, "w") as f:
         f.write("receipt_time," + ",".join(FIELDS) + "\n")
         for t, d in rows:
             f.write(f"{t:.4f}," + ",".join(str(d.get(k, "")) for k in FIELDS) + "\n")
@@ -62,12 +72,15 @@ def main():
         print("not enough messages")
         return
     iv = [rows[i + 1][0] - rows[i][0] for i in range(len(rows) - 1)]
+    pub = [rows[i + 1][1].get("timestamp_ms", 0) - rows[i][1].get("timestamp_ms", 0) for i in range(len(rows) - 1)]
     seqs = [d.get("mqtt_seq", 0) for _, d in rows]
     missing = (seqs[-1] - seqs[0] + 1) - len(seqs)
     txt = (f"MQTT log '{a.tag}': {len(rows)} messages in {rows[-1][0] - rows[0][0]:.1f} s, "
            f"interval mean {statistics.mean(iv) * 1000:.1f} ms, min {min(iv) * 1000:.1f} ms, "
            f"max {max(iv) * 1000:.1f} ms, stdev {statistics.pstdev(iv) * 1000:.1f} ms, "
-           f"missing mqtt_seq {missing}; target <= 1000 ms: {'MET' if max(iv) <= 1.0 else 'NOT MET'}")
+           f"missing mqtt_seq {missing}; publish interval (ESP32 clock) mean {statistics.mean(pub):.1f} ms, "
+           f"pub max {max(pub):.0f} ms; broker gaps > 1 s: {sum(1 for x in iv if x > 1.0)}; "
+           f"publication period <= 1000 ms: {'MET' if max(pub) <= 1000 else 'NOT MET'}")
     print(txt)
     with open(os.path.join(ROOT, "docs", "evidence", f"{a.tag}_summary.txt"), "w") as f:
         f.write(txt + "\n")

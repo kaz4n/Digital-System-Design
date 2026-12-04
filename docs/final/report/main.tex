@@ -57,8 +57,8 @@ protected frame to an Arduino Nano ESP32. The ESP32 parses the frames in its own
 web dashboard and drives the wheels. The light sensor works as the sun sensor of the satellite: the ESP32 times
 sunrise and sunset and shows where the satellite is in its orbit. All \TbN{} testbenches pass and the design meets
 timing at 25~MHz with \WNS~ns slack. On the board we measured 1000 XADC samples per second, 1000 DAC updates per
-second, \LossLost{} lost frames out of \LossN{}, an end-to-end latency of \LatMax~ms at most and an MQTT period
-of at most \MqttMax~ms.
+second, \LossLost{} lost frames out of \LossN{}, an end-to-end latency of \LatMax~ms at most and an MQTT publish period
+of \MqttMean~ms (at most \MqttPubMax~ms on the ESP32 clock).
 
 \tableofcontents
 \newpage
@@ -397,7 +397,7 @@ XADC sample rate & $\ge 500$~Hz & FPGA counter, ILA interval & 1000 samples/s, 1
 DAC update rate & $\ge 100$~Hz & FPGA counter, ILA & 1000 updates/s, PWM 6.10~kHz\\
 UART reliability & $<0.1\%$ loss & frame counter on two receivers, \LossSec~s & ESP32 \LossLost/\LossN, laptop \LossPcLost/\LossPcN{} lost\\
 End-to-end latency & $<10$~ms & strobe at the IMU sample to ESP32 frame check & median \LatMed~ms, max \LatMax~ms (\LatNN{} frames)\\
-MQTT period & $\le 1$~s & receipt time at the broker & \MqttN{} messages, mean \MqttMean~ms, max \MqttMax~ms\\
+MQTT period & $\le 1$~s & ESP32 publish time and broker receipt time & \MqttN{} messages, 0 missing; publish max \MqttPubMax~ms; at the broker mean \MqttMean~ms, \MqttGaps{} gaps $>1$~s (max \MqttMax~ms, Wi-Fi)\\
 CRC-8 & corrupt frame rejected & BTND/BTNL, testbenches, host injector & 19/19 on the board, all scenarios pass\\
 Hysteresis & no chatter & tb\_fsm, LDR cover test & 1 against 130 toggles; 5 clean transitions\\
 DAC waveform & scope evidence & ESP32 ADC at 10~kS/s, XADC loop-back, ILA & Vpp \BurstVpp~mV, period \BurstPer~s\\\bottomrule

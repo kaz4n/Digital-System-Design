@@ -42,6 +42,7 @@ vals = {
     "LatMed": num(r"median ([\d.]+) ms", lat), "LatMax": num(r"max ([\d.]+) ms", lat),
     "LatNN": num(r"(\d+) frames", lat), "LatP": num(r"99th ([\d.]+) ms", lat),
     "MqttN": num(r"(\d+) messages", mq), "MqttMean": num(r"mean ([\d.]+) ms", mq), "MqttMax": num(r"max ([\d.]+) ms", mq),
+    "MqttPubMax": num(r"pub max ([\d.]+) ms", mq), "MqttGaps": num(r"broker gaps > 1 s: (\d+)", mq),
     "WNS": num(r"WNS\(ns\).*?\n.*?\n\s+(-?[\d.]+)", tim), "LUT": u("Slice LUTs"), "FF": u("Slice Registers"),
     "DSP": u("DSPs"), "TbN": str(tb.count("PASS:")),
     "BurstVpp": num(r"Vpp (\d+) mV", burst), "BurstPer": num(r"period ([\d.]+) s", burst),

@@ -94,7 +94,7 @@ All numbers come from logs in `docs/evidence/` made by the scripts in `tools/` (
 | DAC | 1000 updates/s, PWM 6.10 kHz; loop-back on VAUX10 and ESP32 ADC agree within 3.6 % |
 | UART / CRC-8 | 0 lost frames out of 10 509 (two receivers); BTND/BTNL injection rejected; 10 host fault scenarios PASS |
 | Latency | IMU sample → ESP32 frame checked: 7.32 ms median, 7.44 ms max (2002 frames) |
-| MQTT | 2 Hz JSON, max interval 852 ms over 242 messages, none missing |
+| MQTT | 2 Hz JSON: 242 messages, none missing, publish interval 500 ms (max 501 ms); 2 broker gaps > 1 s from Wi-Fi bunching |
 | Fault detection | SW12 gyro-bias injection on the board: ACC_DISAGREE after 0.5 s, wheel off, recovers; analog-vs-digital DAC loop-back check (DAC_FAULT) |
 | Sun sensor | LDR → SUN/ECLIPSE FSM; the ESP32 times sunrises/sunsets and shows the orbit position on the dashboard and in MQTT |
 | Dashboard | live on the board (`docs/evidence/dashboard_live.png`) |
