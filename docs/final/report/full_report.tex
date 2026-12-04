@@ -1,0 +1,576 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{graphicx,booktabs,xcolor,tabularx,float,array,amsmath}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem,fancyhdr,titlesec}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\definecolor{kublue}{HTML}{0047BA}
+\titleformat{\section}{\large\bfseries\color{kublue}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{kublue}}{\thesubsection}{0.6em}{}
+\setlist{itemsep=1pt,topsep=3pt}
+\setlength{\parskip}{4pt}\setlength{\parindent}{0pt}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\footnotesize CCEN408 FPGA Project Report \textperiodcentered{} page \thepage}
+\graphicspath{{../../evidence/}{../../evidence/sim/}{../../evidence/ila/}{../../evidence/scope/}{../../evidence/photos/}{../../evidence/build/}{../fig/}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.15}
+\input{numbers.tex}
+\newcommand{\fig}[3][\linewidth]{\begin{figure}[H]\centering\includegraphics[width=#1]{#2}\caption{#3}\end{figure}}
+
+\begin{document}
+
+% ------------------------------------------------------------------ title
+\begin{titlepage}
+\centering
+\vspace*{2.5cm}
+{\large CCEN408 Digital System Design \textperiodcentered{} Fall 2026\par}
+\vspace{0.8cm}
+{\Huge\bfseries\color{kublue} FPGA Course Project\par}
+\vspace{0.4cm}
+{\LARGE CubeSat Attitude Platform\par}
+\vspace{0.3cm}
+{\large Mixed-signal acquisition and control on the Nexys A7,\\ telemetry and web dashboard on the ESP32\par}
+\vspace{0.4cm}
+{\itshape Topic B equivalent: real-time attitude visualization and telemetry\par}
+\vspace{1.6cm}
+{\large Tarek Alhafez \quad Abdulaziz Alameri \quad Yousef Alawadi\par}
+\vspace{0.4cm}
+Instructor: Prof.\ Hani Saleh\par
+\vspace{0.2cm}
+4 December 2026\par
+\vfill
+\includegraphics[width=0.32\linewidth]{setup_1.jpg}\par
+\vspace{0.5cm}
+{\small Every number in this report comes from a log in \texttt{docs/evidence/} and the script in \texttt{tools/} that produced it.\par}
+\end{titlepage}
+
+% ------------------------------------------------------------------ abstract
+\section*{Abstract}
+We built a small CubeSat demonstrator. The Nexys A7 FPGA reads an MPU6500 IMU and a QMC5883P magnetometer with
+its own I\textsuperscript{2}C controller and samples a light sensor and a DAC loop-back on two XADC channels. It
+estimates the attitude with a fixed-point CORDIC and complementary filter, checks the sensors against each other,
+runs two hysteresis FSMs and a PD controller for two reaction wheels, drives a 12-bit PWM DAC and sends a CRC-8
+protected frame to an Arduino Nano ESP32. The ESP32 parses the frames in its own task, publishes MQTT, serves a
+web dashboard and drives the wheels. The light sensor works as the sun sensor of the satellite: the ESP32 times
+sunrise and sunset and shows where the satellite is in its orbit. All \TbN{} testbenches pass and the design meets
+timing: the 25~MHz system clock has \WNSsys~ns setup slack over \EPsys{} paths. On the board we measured 1000 XADC samples per second, 1000 DAC updates per
+second, \LossLost{} lost frames out of \LossN{}, an end-to-end latency of \LatMax~ms at most and an MQTT publish period
+of \MqttMean~ms (at most \MqttPubMax~ms on the ESP32 clock).
+
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------------ 1
+\section{Introduction and mission idea}
+A CubeSat has to know which way it points (attitude) and whether it sees the Sun or sits in the shadow of the
+Earth. Our cube shows both on a desk. The IMU and the magnetometer give the attitude, and two reaction wheels
+answer when we turn or tilt the cube by hand. The light sensor is the sun sensor: the FPGA decides SUN or
+ECLIPSE, and the ESP32 uses the time of each sunrise and sunset to place the satellite on its orbit. In eclipse
+the FPGA switches the wheels off, like the low-power mode of a real satellite.
+
+The brief asks for an FPGA that does the timing-critical work and an ESP32 that does the networking. We follow
+Topic B with an equivalent application that Prof.\ Hani Saleh approved. Table~\ref{tab:topic} shows how each
+Topic B item maps onto our design.
+
+\begin{table}[H]\centering\small
+\caption{Topic B items in our design}\label{tab:topic}
+\begin{tabularx}{\linewidth}{@{}lL@{}}\toprule
+Topic B item & Our implementation\\\midrule
+Analog channel through the XADC & LDR divider on VAUX3 (sun sensor) and the DAC loop-back on VAUX10\\
+Digital sensor (ADXL362 or approved) & MPU6500 and QMC5883P over I\textsuperscript{2}C, own controller\\
+Moving average and fixed-point tilt & 16-tap moving average on the light; CORDIC and complementary filter in Q16.16\\
+Bounded angle to the Pmod DA2 & Roll $\pm90^\circ$ to 0\ldots4095 on a PWM DAC (approved) and a verified DA2 driver\\
+Sequence, angle, auxiliary, status & 66-byte frame with counter, roll, light, DAC code, two status words and CRC-8\\\bottomrule
+\end{tabularx}\end{table}
+
+\textbf{Approved implementation.} Prof.\ Hani Saleh approved the RC-filtered PWM DAC for the physical analog output. The team also implemented the DA2 serial interface on JC and verified its timing in simulation and on the FPGA. The four approved advanced features are the live dashboard, sensor fusion with fault detection, CRC-protected telemetry with resynchronisation, and the two-axis reaction-wheel controller.
+
+% ------------------------------------------------------------------ 2
+\section{Architecture and partitioning}
+\fig{architecture.png}{System block diagram. Blue: our RTL and firmware. Grey: parts we bought or the laptop.
+Dashed: optional part that is verified but not fitted.}
+
+The FPGA does everything that has a hard timing requirement or closes a loop: sampling at fixed rates, filtering,
+the FSMs, the control law, the DAC and the frame. All of it runs from one 25~MHz clock, and every rate comes from
+a clock enable. The ILA measured the XADC sample interval as 1000.0~\textmu s every time. The ESP32 does the work
+that needs a network stack or is not time-critical: Wi-Fi, MQTT, the web page and the motor PWM. The FPGA computes
+the wheel commands; the ESP32 turns them into PWM for the L9110S driver and stops the wheels if no valid frame
+arrives for 200~ms. The two boards talk over one UART line, and Section~\ref{sec:telemetry} defines the frame
+byte by byte.
+
+\fig{fpga_pipeline.png}{FPGA data path. Top: analog path from the XADC to the DAC. Bottom: digital sensors,
+fault monitor, control and telemetry.}
+
+\subsection{Hardware setup}
+The cube is a 3-D printed frame. A breadboard stands vertically inside it and carries the sensors, the LDR divider,
+the DAC filter and an LED. The motor driver, a 5~V motor supply and two geared motors sit in the lower part. The
+Nexys A7 and the Nano ESP32 connect over Pmod jumper cables (Figure~\ref{fig:wiring}).
+
+\begin{figure}[H]\centering
+\includegraphics[height=5.6cm]{setup_1.jpg}\hfill
+\includegraphics[height=5.6cm]{setup_3.jpg}\hfill
+\includegraphics[height=5.6cm]{setup_2.jpg}
+\caption{The demonstrator: frame with motors and driver (left), vertical sensor breadboard (middle), MPU6500 and
+QMC5883P with their axis markings (right).}\end{figure}
+\fig{build_photos.jpg}{The final demonstrator: the cube with the Nexys A7 and the motors (left), a tilt during the wheel test (middle) and the bench with the oscilloscope (right).}
+
+\begin{figure}[H]\centering\includegraphics[width=\linewidth]{wiring.png}
+\caption{Pin-level wiring.}\label{fig:wiring}\end{figure}
+
+% ------------------------------------------------------------------ 3
+\section{Module interfaces}
+Every module uses the same 25~MHz clock and a synchronous active-high reset (two-flop synchroniser on
+CPU\_RESETN). Data moves with a one-clock \texttt{valid} pulse or a valid/ready handshake. There is no gated clock.
+
+\begin{table}[H]\centering\small
+\caption{Main module interfaces}
+\begin{tabularx}{\linewidth}{@{}lLL@{}}\toprule
+Module & Ports & Timing / handshake\\\midrule
+\texttt{xadc\_reader} & VAUX3/10 pins $\to$ conv\_valid, conv\_chan, conv\_code[11:0] & pulse per conversion, DRP read at EOC\\
+\texttt{light\_sensor} & conversions $\to$ sample\_valid, light\_raw, light, dac\_meas & 1~kHz clock enable, 1-clock sample\_valid\\
+\texttt{moving\_average} & in\_valid, in[11:0] $\to$ out\_valid, out[11:0] & one output per input\\
+\texttt{hysteresis\_fsm} & in\_valid, value $\to$ state, changed & one decision per sample\\
+\texttt{i2c\_master} & cmd, byte, ack $\to$ done, rd\_byte, ack\_received; SCL/SDA open drain & valid/ready per command\\
+\texttt{sensor\_reader} & $\to$ sample\_valid, ax\ldots mz, mpu\_ok, mag\_ok & 500~Hz job timer; NACK clears *\_ok\\
+\texttt{attitude\_filter} & raw vectors, acc\_trust $\to$ out\_valid, roll/pitch/yaw & FSM around one CORDIC\\
+\texttt{fault\_monitor} & raw vectors, angles $\to$ shake, acc\_disagree, mag\_fault, imu\_fault & per sample\\
+\texttt{dac\_monitor} & code, dac\_meas $\to$ dac\_fault & per XADC sample\\
+\texttt{attitude\_controller} & angles, targets, rates, gains $\to$ cmd\_a, cmd\_b & on out\_valid, saturates $\pm4095$\\
+\texttt{pwm\_dac}, \texttt{da2\_driver} & code $\to$ PWM pin; value\_a/b $\to$ SYNC, SCLK, DINA, DINB & duty at period end; valid/ready\\
+\texttt{telemetry\_framer} & send, words, inject\_* $\to$ bytes & valid/ready to the UART\\\bottomrule
+\end{tabularx}\end{table}
+
+The switches, the buttons and the SDA input pass through two flip-flops. The buttons also pass a 20~ms stability
+counter. The XADC DRP runs on the system clock, so it needs no clock-domain crossing.
+
+\textbf{I\textsuperscript{2}C errors and timeout.} The master has no clock stretching, so every command takes a
+fixed number of quarter-bit periods and a transaction cannot hang. A missing ACK clears \texttt{mpu\_ok} or
+\texttt{mag\_ok}. The fault monitor raises IMU\_FAULT when no new sample arrives for 50~ms. Both switch the wheels
+off. The ILA capture (Figure~\ref{fig:ilai2c}) shows a full read with real data, for example ax = 0xFD70 = $-0.040$~g.
+
+\begin{table}[H]\centering\small
+\caption{XDC excerpt (checked against the Digilent master XDC)}
+\begin{tabularx}{\linewidth}{@{}llL@{}}\toprule
+Port & Pin & Function\\\midrule
+vauxp3 / vauxn3 & A13 / A14 (JXADC 1/7) & LDR divider, VAUX3\\
+vauxp10 / vauxn10 & A15 / A16 (JXADC 2/8) & DAC loop-back, VAUX10\\
+ja\_uart\_tx & C17 (JA1) & UART to ESP32 D0\\
+ja\_i2c\_sda / scl & D18 / E18 (JA2/JA3) & I\textsuperscript{2}C, open drain\\
+ja\_lat\_strobe & G17 (JA4) & latency strobe to ESP32 D2\\
+jb\_dac\_pwm / led & D14 / F16 (JB1/JB2) & PWM DAC and LED\\
+jc\_da2\_* & K1, F6, J2, G6 (JC1--4) & Pmod DA2 SPI\\\bottomrule
+\end{tabularx}\end{table}
+
+% ------------------------------------------------------------------ 4
+\section{Fixed point and scaling}
+\begin{table}[H]\centering\small
+\caption{Number formats}
+\begin{tabularx}{\linewidth}{@{}llL@{}}\toprule
+Quantity & Format & Range and overflow\\\midrule
+XADC code & UQ12.0 & 0\ldots4095 = 0\ldots1.0~V, 244~\textmu V per LSB, clips at 1~V\\
+Moving-average sum & UQ16.0 & $16\times4095 = 65520 < 2^{16}$, cannot overflow; output = sum $\gg 4$\\
+Raw accel / gyro & Q16.0 & 16384 LSB/g, 131 LSB/(\textdegree/s)\\
+Angles in the filter & Q16.16 deg & $\pm180^\circ$, wrapped\\
+Telemetry angles & Q9.7 deg & $\pm256^\circ$, 0.0078\textdegree, rounding and saturation\\
+Wheel commands & S13 & $-4095\ldots4095$, saturated\\
+DAC code & UQ12.0 & every source saturated to 0\ldots4095\\
+Roll to DAC & $2048 + (\text{roll}_{q7}\cdot182)\gg10$ & $\pm90^\circ\to0\ldots4095$, saturated beyond\\
+$|a|^2$, $|m|^2$ & UQ32.0 & $3\cdot32768^2 < 2^{32}$\\\bottomrule
+\end{tabularx}\end{table}
+
+\textbf{Light sensor.} The XADC is unipolar: $V = \text{code}/4096 \times 1.0$~V. The LDR divider gives
+$V = 3.3\cdot10\,\text{k}/(25\,\text{k} + R_\text{LDR})$, so $R_\text{LDR} = 33\,\text{k}\Omega/(V/1\,\text{V}) - 25\,\text{k}\Omega$.
+A covered LDR reads about 60 (15~mV, 2.2~M$\Omega$), room light 800 to 2100, a torch up to 3470.
+
+\textbf{DAC.} The PWM average on JB1 is $3.3\,\text{V}\cdot\text{code}/4096$. The RC divider brings it under 1~V for
+the XADC. We measured the transfer of the built divider with two independent ADCs: the XADC reads
+$0.658\cdot\text{code}$ (full scale 0.66~V) and the ESP32 ADC agrees within 3.6\%. We use the measured transfer of the assembled circuit for the loop-back check.
+
+% ------------------------------------------------------------------ 5
+\section{Filter, FSMs and control}
+\subsection{Moving average}
+$y[n] = \frac{1}{16}\sum_{i=0}^{15} x[n-i]$ with a running sum (\texttt{sum += new - oldest}) and a 16-word buffer.
+A step settles in exactly 16 samples (16~ms). For white noise the variance drops by 16; tb\_xadc measured 15.5.
+\fig[0.9\linewidth]{xadc_moving_average.png}{tb\_xadc: step response and noise reduction of the moving average.}
+
+\subsection{Hysteresis FSMs}
+One two-state module serves twice. SUN/ECLIPSE switches to SUN above 500 and back to ECLIPSE below 250, with a
+100~ms dwell, on the filtered light. The tilt alarm switches on above 20\textdegree{} and off below 15\textdegree.
+The comparisons are strict, so on an integer ramp the switch happens at 501 and 249. In tb\_fsm a single
+comparator toggles 964 times on noisy data and the FSM once. On the board, a phone flashlight as the Sun and a cover as the eclipse gave eight clean
+transitions, at 225--242 (ECLIPSE) and 501--510 (SUN), none closer than 0.5~s; a single comparator at 500 would have
+switched 86 times on the same samples.
+\fig[0.9\linewidth]{fsm_hysteresis.png}{tb\_fsm: single comparator against the hysteresis FSM on the same noisy input.}
+\fig[0.85\linewidth]{ldr_cover.png}{Board session: phone flashlight as the Sun and a cover as the eclipse; raw and filtered light and the SUN/ECLIPSE state.}
+
+\subsection{Complementary filter and PD controller}
+$\text{angle} = \text{pred} + (\text{acc\_angle} - \text{pred})/2^{K}$ with $\text{pred} = \text{angle} + \omega\,\Delta t$.
+At 500~Hz we use $K = 7$ for roll and pitch, which gives a time constant of $2^7/500 = 0.26$~s. A 16-step CORDIC
+computes atan2 with shifts and adds (0.002\textdegree{} accuracy). The PD law
+$\text{cmd} = K_p e - K_d \omega$ takes its gains from the switches, saturates at $\pm4095$ and goes into every frame.
+
+\textbf{Sensor-to-cube axes.} The sensors stand vertically, so gravity is on the sensor $-Y$ axis. The FPGA rotates
+every vector before the filter: $X_b = X_s$, $Y_b = Z_s$, $Z_b = -Y_s$. Tilting the cube forward or back is then pitch
+(wheel A), tilting it sideways is roll (wheel B), and turning it on the table is yaw. On the board the roll at rest went from $-84^\circ$ to $13^\circ$ after
+this change.
+
+% ------------------------------------------------------------------ 6
+\section{Sun sensor and orbit position}
+In a 400~km orbit the satellite goes around the Earth in about 92~min and spends about 36~min in the shadow.
+Sunrise (ECLIPSE to SUN) and sunset (SUN to ECLIPSE) happen once per orbit, so they mark fixed points. The ESP32
+timestamps both and computes:
+\begin{itemize}
+\item orbit period $T$ = last sunlit time + last eclipse time,
+\item position relative to the Sun $\varphi = 360^\circ \cdot t_\text{since sunrise}/T$ and the sunlit fraction.
+\end{itemize}
+The dashboard draws the Earth, the Sun, the shadow and the satellite at $\varphi$, and MQTT carries the same values.
+In the demo one orbit lasts a few seconds and our hand over the LDR is the shadow. The FPGA debounces the light with
+hysteresis and a 100~ms dwell, so a short shadow cannot fake a sunrise.
+\fig{dashboard_orbit.png}{Dashboard panel ``where are we in the orbit'' (shown with the page's built-in 30~s demo orbit).}
+
+% ------------------------------------------------------------------ 7
+\section{Telemetry contract}\label{sec:telemetry}
+\begin{table}[H]\centering\small
+\caption{Frame: 66 bytes, 100 frames per second, 460800 baud 8N1 (1.43~ms per frame, 14\% of the link)}
+\begin{tabularx}{\linewidth}{@{}llL@{}}\toprule
+Bytes & Field & Content\\\midrule
+0--1 & sync & 0xAA 0x55\\
+2 & LEN & 62 (31 words)\\
+3--64 & payload & 31 int16 little-endian: raw sensors, light, fused and sensor-only angles, targets, wheel commands,
+status, frame counter, raw light, DAC code, loop-back, XADC and DAC rates, status2, conversion rate, injected faults\\
+65 & CRC-8 & polynomial 0x07, init 0x00, over LEN and payload (check value 0xF4 for ``123456789'')\\\bottomrule
+\end{tabularx}\end{table}
+
+The brief's baseline fields map directly: start delimiter AA~55; sequence = frame counter (16 bit); primary value =
+roll in Q9.7; auxiliary value = light and DAC code; status = two status words with FSM states and five fault flags;
+CRC-8 = last byte.
+
+\textbf{Receiver.} The ESP32 parser is a byte-wise state machine (hunt, sync, length, data, CRC) that never blocks.
+After a bad candidate it counts a header or CRC error and scans again from the second byte of that candidate, so a
+short frame does not also destroy the next one. Lost frames come from gaps in the frame counter. The parser runs in
+its own FreeRTOS task. MQTT reconnects (back-off from 1 to 16~s) therefore cannot stall parsing or the 200~ms motor
+watchdog. The ESP32 publishes a JSON message every 500~ms on \texttt{ccen408/cubesat/telemetry}; Wi-Fi modem sleep
+and TCP Nagle buffering are off, because with them on the broker received messages in bunches.
+
+% ------------------------------------------------------------------ 8
+\section{Advanced features}
+\subsection{Web dashboard}
+The ESP32 serves one page that polls \texttt{/data} 20 times per second. It shows a 3-D cube, the angle history and
+the raw sensors, plus the control state (SUN/ECLIPSE, tilt alarm, fault flags, wheel enables and commands). It also
+shows the DAC (source, code, commanded against measured voltage), the link status (frame rate, CRC and header
+errors, lost frames, injected faults, latency, MQTT) and the orbit view. Sensor and control values come from validated FPGA frames. The ESP32 measures link statistics and calculates the displayed orbit phase.
+\fig[0.62\linewidth]{dashboard_live.png}{Dashboard with live data from the board.}
+During the board session a script saved a dashboard screenshot and the matching MQTT message every 4~s
+(\texttt{tools/board\_session.py}). Figure~\ref{fig:dashstates} shows four of them: each state change on the board
+shows on the page, because every value comes from the FPGA frames.
+\begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{dashboard_states.png}
+\caption{Dashboard during the board session: ECLIPSE (wheels off), CRC/sync injection counted, SW12 fault (ACC DISAGREE,
+wheels off) and a tilt with an active wheel command.}\label{fig:dashstates}\end{figure}
+
+\subsection{Sensor fusion and fault detection}
+\begin{table}[H]\centering\small
+\caption{Cross-checks and fault policy}
+\begin{tabularx}{\linewidth}{@{}LlL@{}}\toprule
+Check & Flag & Policy\\\midrule
+accelerometer angle against fused angle $>10^\circ$ for 0.2~s, clears after 0.2~s below $5^\circ$ & ACC\_DISAGREE & wheels off\\
+magnetometer NACK or $|m|$ outside 1000\ldots5000 counts & MAG\_FAULT & yaw from the gyro only\\
+$|a|$ outside 0.6\ldots1.3~g (shaking) & SHAKE & no accelerometer correction\\
+MPU NACK or no sample for 50~ms & IMU\_FAULT & wheels off\\
+XADC loop-back (analog) against DAC code (digital) $>250$~LSB for 0.1~s & DAC\_FAULT & DAC output marked invalid\\
+SW12: +50~\textdegree/s gyro bias injected in the FPGA & INJECT & shows a disagreement live\\\bottomrule
+\end{tabularx}\end{table}
+tb\_fault checks the exact flag timing and the hysteresis; tb\_dacmon checks the loop-back check with a wire taken
+off. On the board (final build, 100~Hz frames) we switched SW12 on for 4~s with both wheels enabled: the fused roll drifted
+15.2\textdegree{} away from the accelerometer roll, ACC\_DISAGREE rose after 0.81~s, the wheels were disabled in every
+flagged frame, and the flag cleared 0.50~s after SW12 went off.
+\fig[0.8\linewidth]{fusion_test.png}{Board test: SW12 gyro-bias injection, fault flag and wheel enable.}
+
+\subsection{How a reaction wheel works}
+A satellite in orbit has nothing to push against, so it turns itself by exchanging angular momentum with a
+spinning wheel. The motor sits on the satellite body and its rotor carries a heavy disc (the flywheel). When the
+motor applies a torque $\tau$ to speed up the wheel, the wheel applies the same torque in the opposite direction
+to the body (Figure~\ref{fig:rwtorque}). With no outside torque the total angular momentum about the axis stays
+constant:
+\begin{equation}
+J_b\,\omega_b + J_w\,\omega_w = \text{const}
+\quad\Rightarrow\quad
+J_b\,\dot\omega_b = -J_w\,\dot\omega_w = -\tau .
+\end{equation}
+$J_b$ and $J_w$ are the inertias of the body and the wheel, $\omega_b$ and $\omega_w$ their rates. Two results
+follow. First, the body only feels a torque while the wheel speeds up or slows down; a wheel at constant speed
+gives no torque. Second, to turn the body and stop it again, the wheel must first speed up and then slow down.
+The ratio $J_w/J_b$ sets how far the body turns for a given wheel speed change. One wheel controls one axis, so a
+full satellite has three wheels (often a fourth as a spare), one per axis as in Figure~\ref{fig:rwsat}. A wheel
+cannot speed up forever: when it reaches its top speed (saturation) the satellite dumps the stored momentum with
+magnetic coils (magnetorquers) or thrusters.
+
+\begin{figure}[H]\centering
+\begin{minipage}{0.55\linewidth}\centering\includegraphics[width=\linewidth]{rw_torque.png}
+\caption{Reaction torque on the body is opposite to the torque that accelerates the flywheel (illustration from the web).}\label{fig:rwtorque}\end{minipage}\hfill
+\begin{minipage}{0.42\linewidth}\centering\includegraphics[width=\linewidth]{rw_satellite.png}
+\caption{Wheels and magnetic coils inside a small satellite, one per axis (illustration from the web).}\label{fig:rwsat}\end{minipage}
+\end{figure}
+
+\textbf{In our cube.} The wheels keep the cube level. Wheel A (axle along Y) controls pitch and wheel B (axle along X)
+controls roll; yaw is left free because a level platform does not need a fixed heading. The reference is the attitude
+at the end of the gyro calibration, done with the cube flat on the table, so a tilt in either direction gives a
+command that pushes the cube back to flat. Our geared DC motors behave like a speed source: the PWM duty sets the wheel speed after a short
+lag. A P controller therefore makes the wheel speed follow the angle error, and by the momentum equation the cube
+rate follows the wheel speed, so the cube returns to the target. The motor lag adds an overshoot, and the D term
+($-K_d\,\omega_b$, from the gyro) removes most of it. Our wheels are small and the cube is held by hand, so on the
+real hardware we show the direction of the response; the closed-loop behaviour is shown in simulation.
+
+\textbf{Closed-loop simulation with the real controller.} Our testbench (file
+\texttt{sim/\allowbreak tb\_wheel\_loop.sv}) connects the RTL PD controller to a model of the cube: motor speed follows the duty with a 0.12~s lag (200~rpm at
+100\%), the firmware's duty mapping with friction compensation runs at the 100~Hz frame rate, and the cube rate comes
+from the momentum equation with $J_w/J_b = 0.02$. From 20\textdegree{} the cube reaches the $\pm2^\circ$ band in
+1.2~s in all cases. With $K_d = 0$ it overshoots by 0.81\textdegree; with $K_d = 8$ per \textdegree/s the overshoot
+drops to 0.27\textdegree{} and the settling time stays the same. The wheel speed shows the momentum exchange: about
+$-136$~rpm to turn the cube, then back to zero to stop it.
+\fig{wheel_loop.png}{Closed-loop simulation: RTL PD controller with a cube, wheel and motor model, $K_d = 0$, 8 and 16.}
+
+\subsection{Reaction-wheel control (our proposed feature)}
+\fig[0.6\linewidth]{motor_placement.png}{Layout: wheels inside the frame, sensors on the vertical breadboard.}
+The PD controller in the FPGA drives two wheels through the ESP32 and an L9110S that has its own 5~V supply. The
+wheels run only when the switch, the sensors, the calibration and the SUN state allow it and no IMU or
+disagreement fault is set. The final firmware drives the L9110S at 2~kHz and maps command magnitudes of 40 through 4095 to 60--80\% duty. Both motors started in repeated bench self-tests at the selected settings. In the final board session (40~s, 4004 frames, Kp = 16/\textdegree) we tilted the cube forward, back, left and right: wheel A followed the pitch error (up to 8.6\textdegree, command up to 138) and wheel B the roll error (up to 15.7\textdegree, command up to 251). Every enabled frame had the restoring sign (100\,\%) and every disabled frame had a zero command. Disconnecting the UART stopped the wheels within the 200~ms watchdog.
+\fig[0.85\linewidth]{motor_test.png}{Board session: pitch error and wheel A command (top), roll error and wheel B command (bottom) while the cube is tilted by hand.}
+
+\subsection{Enhanced telemetry robustness}
+CRC-8 replaced the old sum checksum. We inject faults at three levels. In the RTL, BTND flips a payload bit while
+keeping the CRC of the true data and BTNL breaks the sync byte. The testbenches check that exactly the injected
+frame is rejected. A host program compiles the real parser and feeds it ten fault scenarios. On the board 19
+injected frames were all rejected and the stream kept running. An 8-bit CRC misses about 1 in 256 random
+corruptions; the host test saw 7 such frames out of 4150 at a bit-error rate of $10^{-3}$, which matches that bound.
+\fig{crc_frames.png}{tb\_framer: normal frames, a BTND frame and a BTNL frame on the UART.}
+
+% ------------------------------------------------------------------ 9
+\section{Verification}
+\begin{table}[H]\centering\small
+\caption{Self-checking testbenches (Verilator 5.055, \texttt{bash sim/run.sh all}), all PASS}\label{tab:tb}
+\begin{tabularx}{\linewidth}{@{}lL@{}}\toprule
+Testbench & Stimulus and checks\\\midrule
+tb\_uart\_transmitter & bytes back to back; bit timing, start-bit length\\
+tb\_sensor\_reader & I\textsuperscript{2}C device models at 400~kHz, missing device; register values, byte order, NACK\\
+tb\_cordic, tb\_attitude & angle sweep, static poses, rotation, gyro bias; error against trigonometry\\
+tb\_motor & error and rate combinations; PD law, saturation, enable, invert\\
+tb\_xadc & XADC code streams (step, sine, ramp, noise); bit-exact moving average, 1000 samples/s\\
+tb\_fsm & step, noise around both thresholds, ramp, dwell, tilt; exact transition counts\\
+tb\_dac & DA2 step, ramp, out-of-range values; DAC121S101 receiver model, setup, SYNC gap, PWM high time\\
+tb\_fault, tb\_dacmon & fault scenarios; flag timing in samples, hysteresis\\
+tb\_framer & two frames and both injections; CRC against a Python reference\\
+tb\_wheel\_loop & RTL PD controller in closed loop with a cube, wheel and motor model; overshoot and settling\\
+tb\_display, tb\_top & 7-segment values; whole design with I\textsuperscript{2}C models, decoded like the ESP32\\
+tb\_top\_ship & whole design with the board's parameters (25~MHz, 460800~baud, 390~kHz I\textsuperscript{2}C, 500/100~Hz, QMC5883P, vertical mount): 10.000~ms frame period, CRC, angles after the axis remap, wheel~A on pitch and wheel~B on roll\\\bottomrule
+\end{tabularx}\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.49\linewidth]{da2_timing.png}\hfill
+\includegraphics[width=0.49\linewidth]{uart_frame.png}
+\caption{Simulation: Pmod DA2 frame (left, 16 SCLK cycles, data stable on the falling edge) and UART bytes (right).}\end{figure}
+\fig{i2c_transaction.png}{Simulation: complete I\textsuperscript{2}C burst read of the MPU6500.}
+\begin{figure}[H]\centering
+\includegraphics[width=0.49\linewidth]{fault_monitor.png}\hfill
+\includegraphics[width=0.49\linewidth]{dac_monitor.png}
+\caption{Simulation: fault-monitor flag timing (left) and DAC loop-back check (right).}\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.6\linewidth]{attitude_fusion.png}\hfill
+\includegraphics[width=0.38\linewidth]{pd_law.png}
+\caption{Simulation: complementary filter (left) and PD controller against the real-number law (right).}\end{figure}
+
+\textbf{Whole design with the board's settings.} tb\_top uses fast settings (100~MHz, 1~MHz I\textsuperscript{2}C,
+1000 samples/s) to keep the run short. tb\_top\_ship builds \texttt{cubesat\_core} with exactly the parameters of
+\texttt{top\_cubesat}: 25~MHz, 460800~baud, 390~kHz I\textsuperscript{2}C, 500~Hz IMU, 100~Hz telemetry,
+$K_{acc}=7$, $K_{mag}=8$, the QMC5883P model at address 0x2C, the 90\textdegree{} magnetometer rotation and the
+vertical sensor mount. Only the start-up wait and the calibration length are shorter. The test sets a pose in cube
+axes, converts it to sensor registers with the inverse of the axis remap, and decodes the UART line like the ESP32.
+\begin{table}[H]\centering\small
+\caption{tb\_top\_ship: whole design with the shipped parameters (360 frames, 0 CRC errors, PASS)}
+\begin{tabularx}{\linewidth}{@{}lLl@{}}\toprule
+Step & Check & Result\\\midrule
+cube flat, heading 30\textdegree & frame period at 460800~baud (min / max) & 10.000 / 10.000~ms\\
+ & mpu\_ok, mag\_ok (QMC5883P), calibration done & all true\\
+ & acc\_roll, acc\_pitch, fused roll, fused pitch after the remap & 0.000\textdegree\\
+ & magnetometer heading through MAG\_ROT90 and MOUNT\_VERT & 29.98\textdegree{} (expected 30)\\
+ & level reference (target pitch, target roll) & 0.000\textdegree\\
+pitch 10\textdegree & fused pitch & 9.97\textdegree\\
+ & wheel A $= 16\,(\theta_{ref}-\theta)$, wheel B & $-160$ / 0\\
+roll 10\textdegree, pitch 0 & fused roll, fused pitch & 9.97\textdegree{} / 0.02\textdegree\\
+ & wheel B $= 16\,(\phi_{ref}-\phi)$, wheel A & $-160$ / 0\\\bottomrule
+\end{tabularx}\end{table}
+
+\textbf{On-chip logic analyzer.} A debug build adds an ILA with 65536 samples at 25~MHz (2.62~ms) on the DA2 lines,
+the PWM pin, sample\_valid, I\textsuperscript{2}C, UART and the latency strobe. A Tcl script triggers and exports
+CSV in batch mode.
+\begin{figure}[H]\centering\includegraphics[width=0.85\linewidth]{ila_i2c.png}
+\caption{ILA on the board: a complete I\textsuperscript{2}C transaction with the real sensors.}\label{fig:ilai2c}\end{figure}
+\fig[0.85\linewidth]{ila_da2_pwm.png}{ILA on the board: DA2 frame, PWM period 163.84~\textmu s, sample\_valid every 1000.0~\textmu s.}
+
+% ------------------------------------------------------------------ implementation
+\section{Implementation results}\label{sec:impl}
+Vivado 2025.2, xc7a100tcsg324-1, no critical warnings. The design uses \LUT{} LUTs (7.1\,\%), \FF{} flip-flops
+(2.0\,\%), \DSP{} DSP48 slices (7.9\,\%) and no block RAM. Figure~\ref{fig:res} splits this per module from the
+routed design (\texttt{report\_utilization -hierarchical}).
+\begin{figure}[H]\centering\includegraphics[width=\linewidth]{resources.png}
+\caption{Resources per module in the routed design.}\label{fig:res}\end{figure}
+The complementary filter takes two thirds of the LUTs. It has the CORDIC, three 18-bit by 32-bit multiplications for
+rate~$\times$~dt and the 32-bit wrap and blend logic for three angles. We kept it iterative on purpose: one CORDIC is
+shared by roll, pitch, yaw and the two sensor-only angles, and at 500~Hz it is idle more than 99\,\% of the time. The
+framer holds 31 words in registers so a frame cannot change while it is sent, which explains its 485 flip-flops.
+
+\textbf{Clocking and timing.} The 25~MHz system clock comes from a 2-bit divider on the 100~MHz input through a BUFG
+and is declared with \texttt{create\_generated\_clock}. All \EPsys{} paths in this clock are timed: setup slack
++\WNSsys~ns, hold slack +\WHSsys~ns. The worst slack over all clocks is +\WNS~ns, on the divider itself at 100~MHz.
+The critical path runs from the fused pitch register through the error subtraction and wrap, the $K_p$ multiplication
+in a DSP48, the D-term subtraction and the saturation to the wheel-A command register: 27.8~ns of the 40~ns budget
+with 39 logic levels, 28 of them carry chains. This is the reason the design runs at 25~MHz: at 100~MHz the same
+path would need about three pipeline stages. Every rate in the design (I\textsuperscript{2}C bit timing, 500~Hz IMU, 1~kHz
+XADC and DAC, 100~Hz frames, UART bits) is a clock enable from a counter on the one clock; the only asynchronous
+inputs (switches, buttons and SDA) pass through two flip-flop synchronisers.
+
+\textbf{Power.} The Vivado power report gives 0.115~W on chip: 0.097~W static and 0.018~W dynamic (logic 5~mW,
+signals 5~mW, clocks 3~mW, I/O 3~mW, DSP 1~mW). The design itself adds little to the static power of the device.
+
+\textbf{Latency budget.} The median latency from the IMU sample latch to the checked frame in the ESP32 is
+\LatMed~ms. Sending the 66-byte frame at 460800~baud takes 1.43~ms and is fixed. The remaining 1.5~ms is spent
+before the first byte leaves the FPGA and in the ESP32 receive path (UART FIFO time-out, parser task); we did not
+split it further. Before the speed-up the same path took 7.3~ms, mostly the 5.73~ms wire time at 115200~baud.
+
+% ------------------------------------------------------------------ 10
+\section{Hardware acceptance}
+\begin{table}[H]\centering\small
+\caption{Acceptance targets of the brief with measured values}
+\begin{tabularx}{\linewidth}{@{}llLL@{}}\toprule
+Metric & Target & Method & Result\\\midrule
+XADC sample rate & $\ge 500$~Hz & FPGA counter, ILA interval & 1000 samples/s, 1000.0~\textmu s\\
+DAC update rate & $\ge 100$~Hz & FPGA counter, ILA & 1000 updates/s, PWM 6.10~kHz\\
+UART reliability & $<0.1\%$ loss & frame counter on two receivers, \LossSec~s & ESP32 \LossLost/\LossN, laptop \LossPcLost/\LossPcN{} lost\\
+End-to-end latency & $<10$~ms & strobe at the IMU sample to ESP32 frame check & median \LatMed~ms, max \LatMax~ms (\LatNN{} frames)\\
+MQTT period & $\le 1$~s & ESP32 publish time and broker receipt time & 15~min: \MqttN{} messages, 0 missing; publish max \MqttPubMax~ms; at the broker mean \MqttMean~ms, 99th percentile 676~ms, 99.94\,\% of gaps $\le 1$~s (\MqttGaps{} Wi-Fi delay of \MqttMax~ms)\\
+CRC-8 & corrupt frame rejected & BTND/BTNL, testbenches, host injector & 19/19 on the board, all scenarios pass\\
+Hysteresis & no chatter & tb\_fsm, LDR cover test & 1 against 964 toggles (sim); 8 clean transitions against 86 (board)\\
+DAC waveform & scope evidence & bench scope (TBS1202B), ESP32 ADC at 10~kS/s, XADC loop-back, ILA & PWM 163.8~\textmu s / 6.104~kHz on the scope; filtered Vpp \BurstVpp~mV, period \BurstPer~s\\\bottomrule
+\end{tabularx}\end{table}
+
+\textbf{Bench oscilloscope.} On a Tektronix TBS1202B-EDU the PWM DAC output on the JB pins has a period of 163.8~\textmu s
+(6.104~kHz), which is the design value $25~\text{MHz}/4096 = 6.10$~kHz, and 2.96~V peak-peak. The duty follows the DAC
+code (three codes in Figure~\ref{fig:scope}). The motor driver output switches at 2.000~kHz, the new motor PWM (the
+volt axis of that photo is wrong because the probe attenuation was not set; the timing is valid).
+\begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{scope_bench.png}\\[2pt]\includegraphics[width=0.95\linewidth]{scope_strip.png}
+\caption{Bench oscilloscope: PWM DAC at three codes and the motor drive (top); PWM DAC, the filtered 1~Hz DAC triangle, the LDR input with the light switched on and off, and the motor drive (bottom). The volt scale of the triangle, LDR and motor photos is not valid (probe setting); only time and shape are used.}\label{fig:scope}\end{figure}
+
+\textbf{ADC scope view of the filtered output.} We also recorded the filtered DAC output (after the RC filter) with two
+independent ADCs. The ESP32 burst mode samples the RC node at 10~kS/s for one second; the XADC loop-back samples the
+same node inside the FPGA. The fast digital signals come from the ILA at 25~MS/s.
+\fig{esp32_burst.png}{DAC output at 10~kS/s with the ESP32 ADC: one triangle period and a 20~ms zoom on the ramp.}
+\fig{scope_adc_triangle.png}{ESP32 ADC (CH1) and FPGA XADC loop-back (CH2) on the same RC node.}
+\fig[0.8\linewidth]{latency_esp32_latency.png}{End-to-end latency histogram after the performance step.}
+
+% ------------------------------------------------------------------ 11
+% ------------------------------------------------------------------ board session
+\section{Board session on the final build}\label{sec:session}
+All board results in this section come from the final bitstream and firmware (500~Hz IMU, 100~Hz frames at
+460800~baud, wheel A on pitch, wheel B on roll, motor PWM 2~kHz). The script \texttt{tools/\allowbreak board\_session.py} runs
+the recordings back to back, prints a cue for every action of the operator, logs every frame from the FPGA and the
+ESP32 counters, and saves a dashboard screenshot with the matching MQTT message every 4~s.
+\begin{table}[H]\centering\small
+\caption{Board session on the final build}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.8cm}LL@{}}\toprule
+Test & What the operator did & Result\\\midrule
+Sun sensor (60~s, 6000 frames) & flashlight on the LDR (SUN) and a full cover (ECLIPSE), three times & 8 clean transitions at 225--242 and 501--510 counts, none closer than 0.5~s; a single comparator at 500 would switch 86 times\\
+Link injection & BTND once, BTNL once & FPGA injected 1 CRC and 1 sync fault; ESP32 counted +1 CRC error, +1 header error, 2 lost frames and kept receiving (6004 good frames)\\
+Sensor fusion (25~s, 2502 frames) & SW12 on for 4~s & fused roll 15.2\textdegree{} away from the accelerometer, ACC\_DISAGREE after 0.81~s, wheels off in every flagged frame, flag cleared 0.50~s after SW12 off\\
+Reaction wheels (40~s, 4004 frames) & motors powered, cube tilted forward, back, left, right & wheel A: pitch error up to 8.6\textdegree, command up to 138; wheel B: roll error up to 15.7\textdegree, command up to 251; restoring sign in 100\,\% of enabled frames; command 0 when disabled\\
+Motor self-test & serial command \texttt{M} repeated & both motors start every cycle at 2~kHz (they stalled at 20~kHz)\\
+MQTT (15~min) & none & \MqttN{} messages, 0 missing; ESP32 publish interval max \MqttPubMax~ms; 99.94\,\% of broker intervals $\le 1$~s, one Wi-Fi delay of \MqttMax~ms\\
+Bench oscilloscope & probe on the DAC and motor outputs & PWM DAC 163.8~\textmu s / 6.104~kHz, 2.96~V; motor drive 500~\textmu s / 2.000~kHz\\\bottomrule
+\end{tabularx}\end{table}
+\fig{mqtt_15min.png}{MQTT over 15 minutes: interval between messages at the broker (left) and their distribution (right).}
+The ESP32 publishes every 500~ms on its own clock (maximum 563~ms). The spread at the broker comes from Wi-Fi: the
+phone hotspot buffers packets and delivers some of them together, which gives the pairs at 400 and 600~ms and the
+single 1.63~s gap. Because \texttt{mqtt\_seq} has no gap, no message was lost.
+
+% ------------------------------------------------------------------ traceability
+\section{Assessment traceability}\label{sec:trace}
+Table~\ref{tab:trace} maps every assessed component of the brief to what we built and where the evidence is.
+\begin{table}[H]\centering\footnotesize
+\caption{Assessment components, implementation and evidence}\label{tab:trace}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}LL@{}}\toprule
+Component & Implementation & Evidence\\\midrule
+XADC acquisition and analog scaling (10) & sequencer on VAUX3 (LDR) and VAUX10 (DAC loop-back), DRP read at EOC, 1~kHz \texttt{sample\_valid}, scaling 1~V/4096 & tb\_xadc (step, sine, ramp, noise), ILA 1000.0~\textmu s, FPGA counter 1000/s, sun-sensor session (Section~\ref{sec:session})\\
+Digital sensor interface (10) & own I\textsuperscript{2}C master at 390~kHz, MPU6500 + QMC5883P, NACK and time-out flags & tb\_sensor\_reader (four buses), tb\_top\_ship, ILA capture of a real transaction, live readback on the dashboard\\
+DAC output (10) & PWM DAC with RC filter (approved), Pmod DA2 driver kept and verified, codes bounded 0--4095, 1000 updates/s & tb\_dac (DA2 timing, clamping), bench scope 6.104~kHz, ESP32 ADC 10~kS/s triangle, XADC loop-back\\
+Filter and closed-loop control (10) & 16-tap moving average, two hysteresis FSMs, complementary filter, PD controller, all fixed point & tb\_fsm (step and noise: 1 against 964 toggles), tb\_attitude, tb\_motor, tb\_wheel\_loop, board session 8 against 86\\
+FPGA--ESP32 telemetry (10) & 66-byte CRC-8 frame at 100~Hz, 460800~baud; ESP32 parser task; MQTT JSON at 2~Hz & 0 lost of 21\,016 frames (two receivers), latency \LatMed~ms median, MQTT 15~min, tb\_framer, tb\_top\_ship\\
+Verification and practice (10) & 15 self-checking testbenches, clock enables on one clock, synchronisers, reproducible scripts & Table~\ref{tab:tb}, Section~\ref{sec:impl}, README quick start, team statement\\
+Sensor fusion and fault detection (20) & accelerometer vs fused angle, magnetometer band, shake, IMU stale, analog vs digital DAC check; fault policy & tb\_fault, tb\_dacmon, SW12 board test, dashboard states\\
+Enhanced telemetry robustness (20) & CRC-8, resynchronisation, BTND/BTNL injection, loss and error counters & tb\_framer, host injector (10 scenarios), board injection, 21\,016-frame loss test\\
+Web dashboard & ESP32-served page driven only by FPGA frames & live screenshots, four-state figure\\
+Reaction wheels (proposed) & PD in RTL, wheel A pitch, wheel B roll, ESP32 PWM and watchdog & tb\_motor, tb\_wheel\_loop, board session, motor-drive scope capture\\\bottomrule
+\end{tabularx}\end{table}
+
+\section{Simple performance step}
+We increased the sensor bus rate, sample rate and UART throughput while retaining the 25~MHz FPGA clock. Table entries use the same sample-to-frame latency endpoints before and after the change.
+\begin{table}[H]\centering\small
+\caption{Before and after the performance step}
+\begin{tabularx}{\linewidth}{@{}lllL@{}}\toprule
+Item & Before & After & Why it is safe\\\midrule
+I\textsuperscript{2}C clock & 100~kHz & 390~kHz & fast mode of both sensors; 16 clocks per quarter bit\\
+IMU sample rate & 200~Hz & 500~Hz & one read takes under 1~ms of the 2~ms period\\
+Filter gain $K$ & 6 & 7 & keeps the filter time constant near 0.3~s\\
+UART baud & 115200 & 460800 & 0.5\% divider error; ESP32 and FTDI both support it\\
+Frame rate & 50~Hz & 100~Hz & 66 bytes take 1.43~ms, 14\% of the link\\
+Latency (max) & 7.44~ms & \LatMax~ms & measured with the same strobe method\\
+Worst slack (all clocks) & +8.19~ns & +\WNS~ns & same 25~MHz clock\\\bottomrule
+\end{tabularx}\end{table}
+
+% ------------------------------------------------------------------ 12
+\section{Trade-offs and limitations}
+\begin{itemize}
+\item \textbf{PWM DAC in place of the DA2.} The PWM gives 12-bit resolution, but the RC filter limits the bandwidth to a
+few hertz. That suits slow angles and a 1~Hz test wave. The DA2 driver stays in the design, verified.
+\item \textbf{Measurement bandwidth.} The bench oscilloscope captured the PWM DAC, the filtered triangle, the LDR
+input and the motor drive; amplitudes come from the two ADCs and the fast digital buses from the ILA at 25~MS/s.
+\item \textbf{CRC coverage.} CRC-8 detects every single-bit error and every burst up to eight bits. At an injected bit-error rate of $10^{-3}$ the host test recorded seven false accepts among 4150 corrupted frames. The separate board loss test recorded zero CRC errors.
+\item \textbf{Wheel response.} Bench tests checked motor direction, enable gating and shutdown on link loss. The closed-loop simulation measured settling and overshoot for a freely rotating body. Free-body settling remains a simulation result.
+\item \textbf{Sensor offset.} Our MPU6500 reads 0.86~g at rest, so we set the shake band from measured values.
+\item \textbf{Wi-Fi.} With a wrong Wi-Fi password the ESP32 scans every 2.8~s and parsing stalled for up to 11.8~ms.
+With Wi-Fi joined, the measured maximum sample-to-frame delay was \LatMax~ms.
+\end{itemize}
+
+% ------------------------------------------------------------------ 13
+\section{Reproducibility}
+\begin{table}[H]\centering\small
+\caption{Build and test commands (wiring in \texttt{docs/hardware.md})}
+\begin{tabularx}{\linewidth}{@{}lL@{}}\toprule
+Step & Command\\\midrule
+Simulate & \texttt{bash sim/run.sh all} (Verilator 5)\\
+Bitstream & \texttt{vivado -mode batch -source vivado/build.tcl}\\
+ILA & \texttt{vivado/build\_ila.tcl}, then \texttt{vivado/ila\_capture.tcl}\\
+ESP32 & \texttt{arduino-cli lib install PubSubClient}; copy \texttt{secrets.example.h} to \texttt{secrets.h}; compile and upload with FQBN \texttt{arduino:esp32:nano\_nora}\\
+Broker & Mosquitto in Docker, see \texttt{docs/mqtt.md}\\
+Tests & \texttt{tools/loss\_test.py}, \texttt{fault\_inject.py}, \texttt{mqtt\_logger.py}, \texttt{latency\_report.py}, \texttt{esp32\_burst.py}\\
+Figures & \texttt{tools/vcd\_figures.py}, \texttt{vcd\_figures2.py}, \texttt{ila\_figures.py}, \texttt{diagrams.py}\\
+This report & \texttt{python3 tools/make\_latex\_numbers.py}; \texttt{tectonic docs/final/report/main.tex}\\\bottomrule
+\end{tabularx}\end{table}
+
+% ------------------------------------------------------------------ 14
+\section{Team contributions}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{@{}lLL@{}}\toprule
+Member & Work & Evidence presented\\\midrule
+Tarek Alhafez & Project concept, system integration and all calculations. Developed the FSMs, attitude estimation, wheel control, DAC, telemetry processing, ESP32 firmware and dashboard. Responsible for the remaining project work. & FSM and controller tests, integration test and live dashboard\\
+Abdulaziz Alameri & Implemented the FPGA-to-ESP32 UART link and the I\textsuperscript{2}C interface connecting the digital sensors to the FPGA. & I\textsuperscript{2}C sensor-read and UART captures\\
+Yousef Alawadi & Designed the 3D CubeSat body, wired the motors and worked on the LDR light-sensing subsystem. & CubeSat assembly, motor wiring and LDR cover/uncover demonstration\\\bottomrule
+\end{tabularx}\end{table}
+All three reviewed the integration and this report.
+
+% ------------------------------------------------------------------ A
+\appendix
+\section{AI-use record}
+The team identifies the ESP32 firmware, web dashboard, selected testbenches and related verification as the areas of AI assistance during implementation. The team disputes an earlier log that also attributes FPGA logic to the assistant. The AI-use record identifies the disputed entries and records assistance with submission preparation. See \texttt{docs/ai\_use\_log.md}.
+
+\end{document}
