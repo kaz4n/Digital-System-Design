@@ -109,7 +109,7 @@ uint32_t dutyOf(int16_t cmd) {
 }
 
 // motor self test (Serial 'M'): A forward, A backward, B forward, B backward, 1.5 s each
-// at TEST_DUTY, without the FPGA. checks the driver wiring and motor power
+// at TEST_DUTY with valid telemetry. Checks the driver wiring and motor power.
 volatile uint32_t motorTestStart = 0;   // millis() when it start, 0 = off
 bool motorTestStep() {                  // called by uartTask, true while the test use the motors
   if (!motorTestStart) return false;
@@ -171,7 +171,7 @@ void uartTask(void *) {
       if (lat) { if (lat < latMin) latMin = lat; if (lat > latMax) latMax = lat; }
       digitalWrite(PIN_DEBUG, HIGH);
       lastGoodMs = millis(); have = true; nThisSecond++;
-      if (!motorTestStep()) motorsOn = motorsUpdate(parser.words, true);
+      motorsOn = motorTestStep() || motorsUpdate(parser.words, true);
       portENTER_CRITICAL(&lock);
       memcpy(shared.words, parser.words, sizeof(shared.words));
       shared.haveFrame = true; shared.lastFrameMs = lastGoodMs; shared.latencyUs = lat;
@@ -194,6 +194,7 @@ void uartTask(void *) {
     portEXIT_CRITICAL(&lock);
     // FPGA is silent (unplugged, reprogrammed, reset): stop the wheels
     if (motorsOn && (!have || millis() - lastGoodMs >= MOTOR_TIMEOUT_MS)) {
+      motorTestStart = 0;  // cancel a diagnostic before accepting fresh commands
       motorsOn = motorsUpdate(parser.words, false);
       portENTER_CRITICAL(&lock); shared.motorsOn = false; portEXIT_CRITICAL(&lock);
     }
@@ -410,7 +411,7 @@ void loop() {
     if (c == 'L' || c == 'l') frameLog = !frameLog;
     if (c == 'A' || c == 'a') scopeOn = !scopeOn;
     if (c == 'B' || c == 'b') burstReq = true;
-    if (c == 'M' || c == 'm') { Serial.println("motor self-test: A fwd, A back, B fwd, B back, 1.5 s each at 80 %"); motorTestStart = millis() | 1; }
+    if (c == 'M' || c == 'm') { Serial.println("motor self-test: A fwd, A back, B fwd, B back, 1.5 s each at 80 %"); motorTestStart = millis(); }
   }
 
   static uint32_t pubMs = 0, statMs = 0;

@@ -307,6 +307,9 @@ ok    wheel B cmd = 16 * (target_roll - roll)          got  -160.000 expected  -
 ok    wheel B cmd about -160                           got  -160.000 expected  -160.000
 ok    wheel A cmd ~ 0                                  got     0.000 expected     0.000
 ok    CRC errors over the whole run                    got     0.000 expected     0.000
+IMU sample_valid to JA4: max 2.320 us across 357 post-calibration latches
+ok    post-calibration sample-to-latch coverage        got     1.000 expected     1.000
+ok    frame uses an IMU sample less than one sample period old got     1.000 expected     1.000
 --------------------------------------------
 PASS: whole system with the shipped settings (360 frames ok)
 --------------------------------------------

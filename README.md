@@ -5,7 +5,7 @@ A small CubeSat demonstrator on a **Nexys A7-100T** FPGA:
 - reads an **LDR sun sensor** with the XADC (VAUX3) at 1000 samples/s, moving average, SUN/ECLIPSE hysteresis FSM
 - estimates **roll / pitch / yaw** with a fixed-point CORDIC + complementary filter at 500 Hz
 - drives an analog output (**PWM DAC** on JB1 + RC filter, Pmod DA2 driver on JC) and reads it back on VAUX10
-- cross-checks the sensors (fault monitor), computes **two reaction-wheel commands** (PD) that level the cube
+- cross-checks the sensors (fault monitor), computes **two reaction-wheel commands** (PD) for pitch and roll
 - sends a 66-byte CRC-8 frame at **100 Hz over UART 460800** to an **Arduino Nano ESP32**, which publishes **MQTT** JSON at 2 Hz,
   serves a **web dashboard**, and drives the **L9110S** motor driver from the FPGA's commands
 
@@ -19,7 +19,7 @@ A small CubeSat demonstrator on a **Nexys A7-100T** FPGA:
 Only the sensors are wired to the FPGA. The FPGA does all the maths, including the controller; the ESP32 turns the
 commands into PWM and handles the network.
 
-The report is `docs/final/report/main.tex` (PDF: `docs/final/CCEN408_Report.pdf`), the slides `docs/final/CCEN408_Presentation.pptx`.
+The report is `docs/final/report/main.tex` (PDF: `docs/final/CCEN408_Report.pdf`), the slides `docs/final/CCEN408_Presentation.pptx`. In the submission folder, both documents sit alongside the source archive.
 
 ## Folders
 
@@ -27,7 +27,7 @@ The report is `docs/final/report/main.tex` (PDF: `docs/final/CCEN408_Report.pdf`
 |---|---|
 | `fixed point/` | fixed-point converter, multiplier, add/sub, shift (used by the filter and controller) |
 | `UART Controller/` | baud generator, UART transmitter |
-| `I2C/` | `i2c_master` (byte level), `sensor_reader` (MPU6500 + magnetometer, NACK/timeout handling) |
+| `I2C/` | `i2c_master` (byte level), `sensor_reader` (MPU6500 + magnetometer, ACK/NACK checks) |
 | `XADC/` | `xadc_reader` (sequencer: VAUX3 LDR + VAUX10 DAC loop-back), `light_sensor` (1 kHz `sample_valid`, moving average) |
 | `Filter/` | `moving_average` (16-sample running sum) |
 | `Control/` | `hysteresis_fsm` (sun/eclipse, tilt alarm), `debounce`, `rate_counter` |
@@ -50,7 +50,8 @@ The report is `docs/final/report/main.tex` (PDF: `docs/final/CCEN408_Report.pdf`
 ```bash
 export PATH=$HOME/tools/oss-cad-suite/bin:$PATH
 bash sim/run.sh all        # 15 testbenches, each prints PASS/FAIL
-bash sim/run.sh top        # only the whole-system test
+bash sim/run.sh top        # integration at accelerated simulation settings
+bash sim/run.sh ship       # integration at the shipped clock and interface rates
 ```
 
 **2. Build and program the FPGA** (Vivado 2025.2, Nexys A7-100T):
@@ -109,14 +110,14 @@ All numbers come from logs in `docs/evidence/` made by the scripts in `tools/`.
 | | Status |
 |---|---|
 | Simulation | 15 self-checking testbenches PASS (`bash sim/run.sh all`, Verilator 5.055), log in `docs/evidence/build/testbench_results.txt` |
-| Vivado 2025.2 build | 25 MHz system clock (generated clock, 7176 paths): setup slack +12.10 ns, hold +0.03 ns; 4.5k LUT / 2.5k FF / 19 DSP / 0 BRAM |
+| Vivado 2025.2 build | 25 MHz system clock (generated clock, 7176 setup endpoints): setup slack +12.10 ns, hold +0.03 ns; 4.5k LUT / 2.5k FF / 19 DSP / 0 BRAM |
 | XADC | 1000 samples/s (`sample_valid`, FPGA counter + ILA 1000.0 µs) |
 | DAC | 1000 updates/s, PWM 6.10 kHz; ESP32 ADC at 10 kS/s: 1 Hz triangle, Vpp 676 mV, period 1.012 s; loop-back check on VAUX10 |
-| UART / CRC-8 | 0 lost frames out of 21 016 at 100 Hz (ESP32 and laptop); BTND/BTNL injection rejected; 10 host fault scenarios PASS |
-| Latency | IMU sample → ESP32 frame checked: 2.96 ms median, 7.60 ms max (21 016 frames) |
+| UART / CRC-8 | 0 lost at 100 Hz on both receivers (ESP32: 21 016 frames, laptop: 21 004); BTND/BTNL injection rejected; 10 host fault scenarios PASS |
+| Latency | FPGA frame latch (JA4) → ESP32 frame checked: 2.96 ms median, 7.60 ms max (21 016 frames) |
 | MQTT | 2 Hz JSON over 15 min: 1801 messages, none missing, publish max 563 ms; at the broker 99.94 % of gaps ≤ 1 s (one Wi-Fi delay of 1.63 s) |
 | Fault detection | SW12 gyro-bias injection: ACC_DISAGREE, wheels off, recovers; DAC loop-back check (DAC_FAULT) |
-| Sun sensor | LDR → SUN/ECLIPSE FSM; the ESP32 times sunrises/sunsets and shows the orbit position |
+| Sun sensor | LDR → SUN/ECLIPSE FSM; the ESP32 times sunrises/sunsets and estimates phase in the simulated orbit |
 | Reaction wheels | levelling: wheel A ← pitch, wheel B ← roll; closed loop in simulation (`tb_wheel_loop`); 60–80 % duty, 2 kHz PWM, 200 ms watchdog |
 | Dashboard | live on the board; four states captured during the guided session (`docs/evidence/dashboard_states.png`) |
 | Scope evidence | bench oscilloscope (TBS1202B): PWM DAC 163.8 µs / 6.104 kHz, motor PWM 2.000 kHz (`docs/evidence/scope/`); ADC scope view of the filtered output; ILA at 25 MS/s |

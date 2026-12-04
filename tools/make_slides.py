@@ -43,6 +43,9 @@ def num(pat, text, cast=float):
 loss = rd("loss10k_summary.txt")
 lat = rd("latency_esp32_latency_summary.txt")
 mqtt = rd("mqtt_log_summary.txt")
+mqtt_long = rd("mqtt_log_15min_summary.txt")
+pub_max = num(r"pub max ([\d.]+) ms", mqtt_long)
+broker_max = num(r"min [\d.]+ ms, max ([\d.]+) ms", mqtt_long)
 loop = rd("loopback_triangle_summary.txt")
 LOSS_N = num(r"of (\d+) frames", loss, int)
 LOSS_L = num(r"lost (\d+)", loss, int)
@@ -224,8 +227,8 @@ rows = [
     ("XADC sample rate", "≥ 500 Hz", "1000 Hz", "FPGA counter + ILA (1000.0 µs)"),
     ("DAC update rate", "≥ 100 Hz", "1000 Hz", "FPGA counter + ILA"),
     ("UART reliability", "< 0.1 % loss", f"{LOSS_L} / {LOSS_N}" if LOSS_N else "PENDING", "ESP32 frame counter"),
-    ("End-to-end latency", "< 10 ms", f"{LAT_MAX:.2f} ms max" if LAT_MAX else "PENDING", "sample strobe → CRC check"),
-    ("MQTT period", "≤ 1 s", f"{MQ_MAX:.0f} ms max" if MQ_MAX else "PENDING", "ESP32 clock; broker max 1.74 s"),
+    ("Frame latency", "< 10 ms", f"{LAT_MAX:.2f} ms max" if LAT_MAX else "PENDING", "JA4 latch → CRC check"),
+    ("MQTT period", "≤ 1 s", f"{pub_max:.0f} ms max" if pub_max else "PENDING", f"15 min; broker max {broker_max / 1000:.2f} s" if broker_max else "PENDING"),
     ("CRC-8 rejection", "corrupt frame rejected", "yes", "BTND/BTNL, tb_top, host injector"),
     ("Hysteresis", "no chatter", "1 vs 964 toggles", "tb_fsm noise test"),
     ("DAC waveform", "scope evidence", "PWM 6.104 kHz on the bench scope; filtered Vpp 0.676 V, 1.012 s", "TBS1202B scope + ESP32 ADC 10 kS/s"),

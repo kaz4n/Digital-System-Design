@@ -108,7 +108,7 @@ The Artix-7 has a 12-bit, 1 MSPS ADC built in, instantiated directly (no wizard)
 | \|a\| outside 0.6 … 1.3 g | SHAKE | `acc_trust = 0`: no accelerometer correction while shaking |
 | MPU NACK or no sample for 50 ms | IMU_FAULT | wheels off |
 
-**SW12** adds a +50 °/s bias to the gyro x reading inside the FPGA (a "gyro bias jump"). The fused roll drifts until the complementary filter balances it at about 50 °/s × 0.32 s ≈ 16° away from the accelerometer roll, so ACC_DISAGREE is raised after 0.2 s and the wheels stop. Switch it off and the flag clears.
+**SW12** adds a +50 °/s bias to the gyro x reading inside the FPGA (a "gyro bias jump"). The monitor requires a difference above 10° for 0.2 s. In the recorded board test, the flag rose 0.81 s after injection, wheel B stayed disabled while flagged, and the flag cleared 0.50 s after release.
 
 ## 8. `telemetry_framer`
 At 100 Hz it copies all 31 values (so they can't change halfway through a frame) and sends `AA 55 LEN payload CRC8` through the UART. CRC-8 uses polynomial 0x07 over LEN + payload. BTND / BTNL corrupt the next frame on purpose (fault injection). The format is in [telemetry_frame.md](telemetry_frame.md).

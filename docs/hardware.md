@@ -48,16 +48,16 @@ Motor A's two wires go to the module's motor A screw terminal, motor B's to moto
 | 0 | 0 | coast (off) |
 
 - **Our setup:** a USB-C source feeding a small 5 V module; its + goes to the L9110S VCC only, its − to the L9110S GND and the Nano GND. The Nano itself is powered from its own USB-C (its VIN pin expects more than 5 V, so do not feed the 5 V module into VIN). The firmware uses a 2 kHz PWM (the L9110S switches too slowly for 20 kHz: the motors started once and then stalled), caps the duty at 80 % and lifts every command above a small deadband to at least 60 % so the geared TT motors start every time (26 % and 45 % did not start them in the cube).
-- Serial command `M` on the bridge firmware runs a motor self-test: A forward, A back, B forward, B back, 1.5 s each at 80 %.
+- With valid telemetry, serial command `M` runs a manual wiring test that overrides the wheel enable switches: A forward, A back, B forward, B back, 1.5 s each at 80 %.
 - The L9110S uses **one VCC for both logic and motors**: in general connect it to the motor supply (2.5–12 V, e.g. 2 AA/1 Li-ion cell for small 3–6 V motors). Never power the motors from the Nexys or the Nano. Battery minus, module GND, Nano GND and Nexys GND all connected together. 3.3 V inputs from the Nano are enough to switch it.
 - Each channel handles about **0.8 A** continuous. Small reaction-wheel motors are fine; a stalled big motor can overheat it.
 - If a wheel spins the wrong way, either swap its two motor wires or use the invert switch (SW2 for A, SW3 for B).
-- The ESP32 stops both wheels if no good telemetry frame arrives for 200 ms, and only drives a wheel while its enable switch (SW0/SW1) is on and the sensors are OK.
-- The wheels **level the cube**. **Wheel A** controls **pitch** (tilt about the cube's Y axis): axle horizontal, parallel to Y. **Wheel B** controls **roll** (tilt about X): axle horizontal, parallel to X. Yaw is free. The reference is the attitude when the gyro calibration ends, so calibrate (BTNU) with the cube flat.
+- The ESP32 stops both wheels if no good telemetry frame arrives for 200 ms, in both normal control and the manual wiring test. Normal control also requires the corresponding wheel enable, SUN, completed calibration and healthy tilt data.
+- The wheels command **a return to the level reference**. **Wheel A** controls **pitch** (tilt about the cube's Y axis): axle horizontal, parallel to Y. **Wheel B** controls **roll** (tilt about X): axle horizontal, parallel to X. Yaw is free. The reference is the attitude when the gyro calibration ends, so calibrate (BTNU) with the cube flat.
 
 ## JXADC: light sensor (LDR)
 
-The XADC measures **0 – 1 V** (anything above 1 V reads as the maximum, 4095). The JXADC pins sit on a 3.3 V I/O bank, so 0 – 3.3 V can't damage them; only 5 V or a negative voltage would. The divider used:
+The XADC measures **0 – 1 V** (anything above 1 V reads as the maximum, 4095). Use the 0–1 V measurement range when scaling a signal. The divider used:
 
 ```
 3.3V ──[ 15 kΩ ]──[ LDR ]──┬──[ 10 kΩ ]── GND
@@ -68,7 +68,7 @@ The XADC measures **0 – 1 V** (anything above 1 V reads as the maximum, 4095).
 
 Use the JXADC header's own 3V3 and GND pins for the divider (never 5 V).
 
-V = 3.3 × 10k / (25k + R_LDR). The LDR's resistance **drops** as light increases, so more light gives a higher voltage. The highest possible voltage is 1.32 V (LDR shorted): above the 1 V measuring range, but far below the 3.3 V the pin tolerates, so it is safe. Bright light simply reads as the maximum:
+V = 3.3 × 10k / (25k + R_LDR). The LDR's resistance **drops** as light increases, so more light gives a higher voltage. The highest possible voltage is 1.32 V (LDR shorted): above the 1 V measurement range. The channel saturates if the LDR falls below about 8 kΩ, so code 4095 cannot distinguish brighter inputs:
 
 | Light | R_LDR | Volts | `light` reading |
 |---|---|---|---|
@@ -102,7 +102,7 @@ JA4 (latency strobe) ───────────────────�
 | Ripple at 6.1 kHz | ≈ 0.825 V × D(1−D) × T / τ ≈ 0.45 mV at 50 % (< 2 LSB) |
 | 1 Hz triangle | passes with ~75 ms lag and slightly rounded corners |
 
-- Never connect the PWM pin straight to JXADC: 3.3 V is safe for the pin but reads as 4095 (above 1 V).
+- Never connect the PWM pin straight to JXADC: use the attenuating RC network shown above.
 - With 4.7 µF instead of 10 µF: τ = 35 ms, f_c = 4.5 Hz, ripple ≈ 1 mV (4 LSB). Fine too.
 - **BTNR** cycles the DAC source: 0 roll angle (±90° → 0..4095), 1 light, 2 wheel A command, 3 1 Hz triangle (default after reset). RGB LED16 shows it: red, green, blue, white.
 

@@ -15,3 +15,5 @@ The implementation log in commit `d102db9` also attributes the FPGA acquisition 
 ## Submission preparation
 
 An AI assistant helped condense the existing technical report, adapt the slide narration and assemble the upload folder. The report and slide figures were checked against the implementation and measured logs, including wheel-axis assignments and independent receiver counts.
+
+During the final review, Codex checked report and slide claims against the RTL and recorded measurements, corrected the simulation runner and optional synthesis script, added a board-rate testbench check of the IMU sample-to-latch interval, and updated the ESP32 motor wiring-test watchdog. A host check reproduced the diagnostic timeout defect and verified its correction. The revised sketch compiled for the Nano ESP32. The physical captures predate this diagnostic fix.

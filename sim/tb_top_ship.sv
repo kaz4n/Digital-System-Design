@@ -97,6 +97,18 @@ module tb_top_ship;
     end
   end
 
+  // Pair each normal telemetry latch with the most recent completed IMU read.
+  // These timestamps share the simulated FPGA clock. USB delivery is outside this check.
+  realtime sample_ns = 0.0, max_age_ns = 0.0;
+  int latches_checked = 0;
+  always @(posedge dut.sample_valid) sample_ns = $realtime;
+  always @(posedge dut.lat_strobe) begin
+    if (dut.mpu_ok && !dut.calibrating && sample_ns > 0.0) begin
+      if ($realtime - sample_ns > max_age_ns) max_age_ns = $realtime - sample_ns;
+      latches_checked++;
+    end
+  end
+
   int errors = 0;
   function automatic real q7(input logic signed [15:0] v); return $itor(v) / 128.0; endfunction
   task automatic check(input string what, input real got, input real expected, input real tol);
@@ -153,10 +165,20 @@ module tb_top_ship;
     check("wheel A cmd ~ 0", $itor(w[19]), 0, 5);
     check("CRC errors over the whole run", $itor(frames_bad), 0, 0);
 
+    $display("IMU sample_valid to JA4: max %.3f us across %0d post-calibration latches",
+             max_age_ns / 1000.0, latches_checked);
+    check("post-calibration sample-to-latch coverage", latches_checked >= 300, 1, 0);
+    check("frame uses an IMU sample less than one sample period old",
+          max_age_ns > 0.0 && max_age_ns < 2.0e6, 1, 0);
     $display("--------------------------------------------");
     if (errors == 0) $display("PASS: whole system with the shipped settings (%0d frames ok)", frames_ok);
     else             $display("FAIL: %0d error(s)", errors);
     $display("--------------------------------------------");
+    $finish;
+  end
+  initial begin
+    #4s;
+    $display("FAIL: board-rate integration timed out (%0d valid frames)", frames_ok);
     $finish;
   end
 endmodule

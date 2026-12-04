@@ -4,7 +4,7 @@
 #   bash sim/run.sh all         (every test)
 # builds go to sim/build/<test>/ (Verilator make cannot build inside folders with space in name, like "UART Controller")
 # waveforms: sim/build/<test>/<tb>.vcd -> gtkwave
-set -e
+set -eo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SIM="$ROOT/sim"
 FX="$ROOT/fixed point"
@@ -31,7 +31,11 @@ run_test() {
   verilator --binary --timing ${TRACE:---trace} -Wno-fatal -Wno-lint -Wno-style -Wno-USEBEFOREDECL \
     --Mdir "$dir/obj" --top-module "$top" "$@" > "$dir/build.log" 2>&1 \
     || { tail -30 "$dir/build.log"; echo "BUILD FAILED: $name"; return 1; }
-  (cd "$dir" && ./obj/V"$top") | grep -vE "^- (S i m|Verilator:|.*finish)"
+  (cd "$dir" && ./obj/V"$top") | tee "$dir/result.log"
+  if grep -q '^FAIL:' "$dir/result.log" || ! grep -q '^PASS:' "$dir/result.log"; then
+    echo "No passing verdict for $name" >&2
+    return 1
+  fi
 }
 
 case "${1:-all}" in
