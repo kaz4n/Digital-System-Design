@@ -47,11 +47,12 @@ case "${1:-all}" in
   xadc)     run_test xadc     tb_xadc             "$SIM/tb_xadc.sv" "${XADC_FILES[@]}" ;;
   fsm)      run_test fsm      tb_fsm              "$SIM/tb_fsm.sv" "${FSM_FILES[@]}" ;;
   dac)      run_test dac      tb_dac              "$SIM/tb_dac.sv" "${DAC_FILES[@]}" ;;
+  wheel)    run_test wheel    tb_wheel_loop       "$SIM/tb_wheel_loop.sv" "${MOTOR_FILES[@]}" "${FX_FILES[@]}" ;;
   dacmon)   run_test dacmon   tb_dacmon           "$SIM/tb_dacmon.sv" "$ROOT/DAC/dac_monitor.sv" ;;
   fault)    run_test fault    tb_fault            "$SIM/tb_fault.sv" "$ROOT/Attitude/fault_monitor.sv" ;;
   framer)   run_test framer   tb_framer           "$SIM/tb_framer.sv" "$ROOT/Telemetry/telemetry_framer.sv" "${UART_FILES[@]}" ;;
   top)      TRACE=" " run_test top      tb_top              "$SIM/tb_top.sv" "$SIM/i2c_slave_model.sv" "${TOP_FILES[@]}" \
                               "${I2C_FILES[@]}" "${ATT_FILES[@]}" "${MOTOR_FILES[@]}" "${UART_FILES[@]}" "${FX_FILES[@]}" ;;
-  all)      for t in uart sensor cordic attitude motor xadc fsm dac dacmon fault framer display top; do bash "$0" "$t"; done ;;
-  *)        echo "unknown test '$1' (uart sensor cordic attitude motor xadc fsm dac dacmon fault framer display top all)"; exit 1 ;;
+  all)      for t in uart sensor cordic attitude motor xadc fsm dac dacmon fault wheel framer display top; do bash "$0" "$t"; done ;;
+  *)        echo "unknown test '$1' (uart sensor cordic attitude motor xadc fsm dac dacmon fault wheel framer display top all)"; exit 1 ;;
 esac

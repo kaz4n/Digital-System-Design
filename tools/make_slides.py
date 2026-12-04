@@ -271,11 +271,25 @@ notes(s, "Abdulaziz Alameri (~40 s): We claim four advanced features. The dashbo
          "The reaction wheels: wheel A on the floor for yaw, wheel B on the +X wall for roll, magnetometer far from "
          "both motors. Fourth, the telemetry robustness you saw on the previous slides.")
 
+# ------------------------------------------------------------------ 7b reaction wheels explained
+s = new("Title Only", "Reaction wheels: how they turn a satellite")
+pic(s, os.path.join(FIG, "rw_torque.png"), 0.75, 1.95, w=4.8)
+pic(s, os.path.join(FIG, "rw_satellite.png"), 1.45, 4.75, h=2.2)
+pic(s, os.path.join(EV, "sim", "wheel_loop.png"), 6.3, 1.95, w=6.1)
+note_bar(s, 6.3, 6.0, 6.1, 0.85, "Momentum: J_b·ω_b + J_w·ω_w = const. The wheel speeds up to turn the cube "
+         "and slows down to stop it. Simulation with our RTL controller: Kd halves the overshoot (0.60° → 0.29°).", size=11)
+notes(s, "Abdulaziz Alameri (~30 s): A satellite has nothing to push against, so it turns by spinning a wheel the other "
+         "way. When the motor accelerates the flywheel, the same torque acts on the body in the opposite direction; "
+         "total angular momentum stays constant. To turn and stop, the wheel speeds up and then slows down, which you "
+         "see on the right: our real Verilog PD controller in a simulated cube. P alone already returns the cube; the D "
+         "term from the gyro removes the overshoot caused by the motor lag. On the board we show the direction of the "
+         "response in hand.")
+
 # ------------------------------------------------------------------ 8 demo + team
 s = new("Title Only", "Live demo and team contributions")
 text(s, 0.9, 1.9, 6.2, 4.8, [
     [("Live demo (after the talk, 3 min)", {"bold": True, "color": BLUE, "size": 18})],
-    "1  MQTT messages + dashboard live, 50 frames/s",
+    "1  MQTT messages + dashboard live, 100 frames/s",
     "2  BTNR → DAC follows roll; LED brightness",
     "3  Cover the LDR → ECLIPSE, wheels off",
     "4  BTND / BTNL → CRC and header error counters",

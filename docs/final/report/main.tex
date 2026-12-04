@@ -284,6 +284,48 @@ from the accelerometer roll, ACC\_DISAGREE rose after 0.5~s and wheel B switched
 0.5~s after SW12 went off.
 \fig[0.8\linewidth]{fusion_test.png}{Board test: SW12 gyro-bias injection, fault flag and wheel enable.}
 
+\subsection{How a reaction wheel works}
+A satellite in orbit has nothing to push against, so it turns itself by exchanging angular momentum with a
+spinning wheel. The motor sits on the satellite body and its rotor carries a heavy disc (the flywheel). When the
+motor applies a torque $\tau$ to speed up the wheel, the wheel applies the same torque in the opposite direction
+to the body (Figure~\ref{fig:rwtorque}). With no outside torque the total angular momentum about the axis stays
+constant:
+\begin{equation}
+J_b\,\omega_b + J_w\,\omega_w = \text{const}
+\quad\Rightarrow\quad
+J_b\,\dot\omega_b = -J_w\,\dot\omega_w = -\tau .
+\end{equation}
+$J_b$ and $J_w$ are the inertias of the body and the wheel, $\omega_b$ and $\omega_w$ their rates. Two results
+follow. First, the body only feels a torque while the wheel speeds up or slows down; a wheel at constant speed
+gives no torque. Second, to turn the body and stop it again, the wheel must first speed up and then slow down.
+The ratio $J_w/J_b$ sets how far the body turns for a given wheel speed change. One wheel controls one axis, so a
+full satellite has three wheels (often a fourth as a spare), one per axis as in Figure~\ref{fig:rwsat}. A wheel
+cannot speed up forever: when it reaches its top speed (saturation) the satellite dumps the stored momentum with
+magnetic coils (magnetorquers) or thrusters.
+
+\begin{figure}[H]\centering
+\begin{minipage}{0.55\linewidth}\centering\includegraphics[width=\linewidth]{rw_torque.png}
+\caption{Reaction torque on the body is opposite to the torque that accelerates the flywheel (illustration from the web).}\label{fig:rwtorque}\end{minipage}\hfill
+\begin{minipage}{0.42\linewidth}\centering\includegraphics[width=\linewidth]{rw_satellite.png}
+\caption{Wheels and magnetic coils inside a small satellite, one per axis (illustration from the web).}\label{fig:rwsat}\end{minipage}
+\end{figure}
+
+\textbf{In our cube.} Wheel A (axle vertical) controls yaw and wheel B (axle along X) controls roll; we have no third
+wheel for pitch. Our geared DC motors behave like a speed source: the PWM duty sets the wheel speed after a short
+lag. A P controller therefore makes the wheel speed follow the angle error, and by the momentum equation the cube
+rate follows the wheel speed, so the cube returns to the target. The motor lag adds an overshoot, and the D term
+($-K_d\,\omega_b$, from the gyro) removes most of it. Our wheels are small and the cube is held by hand, so on the
+real hardware we show the direction of the response; the closed-loop behaviour is shown in simulation.
+
+\textbf{Closed-loop simulation with the real controller.} Our testbench (file
+\texttt{sim/\allowbreak tb\_wheel\_loop.sv}) connects the RTL PD controller to a model of the cube: motor speed follows the duty with a 0.12~s lag (200~rpm at
+100\%), the firmware's duty mapping with friction compensation runs at the 100~Hz frame rate, and the cube rate comes
+from the momentum equation with $J_w/J_b = 0.02$. From 20\textdegree{} the cube reaches the $\pm2^\circ$ band in
+1.5~s in all cases. With $K_d = 0$ it overshoots by 0.60\textdegree; with $K_d = 8$ per \textdegree/s the overshoot
+drops to 0.29\textdegree{} and the settling time stays the same. The wheel speed shows the momentum exchange: about
+$-110$~rpm to turn the cube, then back to zero to stop it.
+\fig{wheel_loop.png}{Closed-loop simulation: RTL PD controller with a cube, wheel and motor model, $K_d = 0$, 8 and 16.}
+
 \subsection{Reaction-wheel control (our proposed feature)}
 \fig[0.6\linewidth]{motor_placement.png}{Layout: wheels inside the frame, sensors on the vertical breadboard.}
 The PD controller in the FPGA drives two wheels through the ESP32 and an L9110S that has its own 5~V supply. The
@@ -317,6 +359,7 @@ tb\_fsm & step, noise around both thresholds, ramp, dwell, tilt; exact transitio
 tb\_dac & DA2 step, ramp, out-of-range values; DAC121S101 receiver model, setup, SYNC gap, PWM high time\\
 tb\_fault, tb\_dacmon & fault scenarios; flag timing in samples, hysteresis\\
 tb\_framer & two frames and both injections; CRC against a Python reference\\
+tb\_wheel\_loop & RTL PD controller in closed loop with a cube, wheel and motor model; overshoot and settling\\
 tb\_display, tb\_top & 7-segment values; whole design with I\textsuperscript{2}C models, decoded like the ESP32\\\bottomrule
 \end{tabularx}\end{table}
 

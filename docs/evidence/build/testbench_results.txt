@@ -195,6 +195,13 @@ ok    12..18 deg noise: never cleared (no chatter)               0
 --------------------------------------------
 PASS: fault_monitor (cross-checks + fault policy)
 --------------------------------------------
+================================================ wheel
+Kd =  0 per deg/s: overshoot  0.60 deg, settled (|roll| <= 2 deg) at 1.50 s, final roll  0.24 deg
+Kd =  8 per deg/s: overshoot  0.29 deg, settled (|roll| <= 2 deg) at 1.51 s, final roll -0.09 deg
+Kd = 16 per deg/s: overshoot  0.30 deg, settled (|roll| <= 2 deg) at 1.53 s, final roll -0.06 deg
+--------------------------------------------
+PASS: wheel loop (RTL PD controller + cube/wheel/motor model)
+--------------------------------------------
 ================================================ framer
 ok    CRC-8 check value crc8("123456789") = F4
 ok    frame of 14 bytes, CRC-8 8a = Python reference
