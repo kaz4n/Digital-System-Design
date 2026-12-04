@@ -5,7 +5,7 @@
 //
 // Plant (real numbers, integrated every controller update, dt = 2 ms):
 //   duty   = firmware mapping of cmd_b (ESP32 dutyOf): |cmd| < 40 -> 0,
-//            else 45 % ... 70 % (static-friction compensation), applied at the
+//            else 60 % ... 80 % (static-friction compensation), applied at the
 //            100 Hz frame rate (zero-order hold of 10 ms)
 //   motor  = geared DC motor as a speed source with lag:
 //            d(w_m)/dt = (W_MAX * duty - w_m) / TAU_M      (TAU_C when the duty is 0: coasting)
@@ -44,7 +44,7 @@ module tb_wheel_loop;
     real d;
     if (m > 4095) m = 4095;
     if (m < 40) return 0.0;
-    d = (460.0 + (m - 40) * (716.0 - 460.0) / (4095.0 - 40.0)) / 1023.0;
+    d = (614.0 + (m - 40) * (818.0 - 614.0) / (4095.0 - 40.0)) / 1023.0;
     return cmd < 0 ? -d : d;
   endfunction
 

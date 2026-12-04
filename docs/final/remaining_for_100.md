@@ -5,7 +5,7 @@ outside the brief's wording). Most of their points are fixed. Open points, bigge
 
 | # | Gap | Marks at risk | What the team does | Time |
 |---|---|---|---|---|
-| 1 | Reaction wheels: closed loop shown in simulation only | a few marks of the custom feature | DONE in simulation (tb_wheel_loop: real RTL PD controller + cube/wheel/motor model; Kd halves the overshoot 0.60° → 0.29°). Optional on hardware: hang the cube on a string and log a push with `tools/frame_log.py motor`. | optional |
+| 1 | Reaction wheels: closed loop shown in simulation only | a few marks of the custom feature | DONE in simulation (tb_wheel_loop: real RTL PD controller + cube/wheel/motor model; Kd halves the overshoot 0.81° → 0.27°). Optional on hardware: hang the cube on a string and log a push with `tools/frame_log.py motor`. | optional |
 | 2 | Bench oscilloscope | 1–3 of the DAC line | `docs/scope_checklist.md` items 1, 2, 6 (DAC triangle, PWM pin, UART + strobe). Save photos in `docs/evidence/scope/`; run `python3 tools/make_report.py` / rebuild LaTeX. The ADC-based scope view already covers it partly. | 15 min |
 | 3 | Approvals | none (team confirms everything was approved by Prof. Hani Saleh) | Optional: keep the approval message ready in case an examiner asks. | – |
 | 4 | MQTT re-measured after the speed-up | none | DONE on `dlink_DWR-2000M-2.4G-A226`: 242 messages / 120 s, 0 missing, publish max 501 ms; 2 receipt gaps > 1 s (Wi-Fi). For the demo, keep the ESP32 close to the router. | – |

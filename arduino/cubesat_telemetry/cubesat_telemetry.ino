@@ -21,7 +21,7 @@
 //   them in every frame: cmd_a / cmd_b = -4095 .. +4095, plus "wheel enabled"
 //   bits in the status word. This sketch only turns them into PWM + direction.
 //   L9110: IA = PWM, IB = 0 -> forward; IA = 0, IB = PWM -> backward; 0/0 -> coast.
-//   Duty is capped at MAX_DUTY (70 %) because the motors run from USB 5 V.
+//   Duty is capped at MAX_DUTY (80 %) because the motors run from USB 5 V.
 //   Safety: if no good frame arrives for MOTOR_TIMEOUT_MS, both motors stop.
 //
 // Latency: the FPGA raises JA4 for 100 us when it latches the data of a frame.

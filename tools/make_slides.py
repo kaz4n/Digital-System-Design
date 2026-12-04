@@ -277,7 +277,7 @@ pic(s, os.path.join(FIG, "rw_torque.png"), 0.75, 1.95, w=4.8)
 pic(s, os.path.join(FIG, "rw_satellite.png"), 1.45, 4.75, h=2.2)
 pic(s, os.path.join(EV, "sim", "wheel_loop.png"), 6.3, 1.95, w=6.1)
 note_bar(s, 6.3, 6.0, 6.1, 0.85, "Momentum: J_b·ω_b + J_w·ω_w = const. The wheel speeds up to turn the cube "
-         "and slows down to stop it. Simulation with our RTL controller: Kd halves the overshoot (0.60° → 0.29°).", size=11)
+         "and slows down to stop it. Simulation with our RTL controller: Kd cuts the overshoot to a third (0.81° → 0.27°).", size=11)
 notes(s, "Abdulaziz Alameri (~30 s): A satellite has nothing to push against, so it turns by spinning a wheel the other "
          "way. When the motor accelerates the flywheel, the same torque acts on the body in the opposite direction; "
          "total angular momentum stays constant. To turn and stop, the wheel speeds up and then slows down, which you "

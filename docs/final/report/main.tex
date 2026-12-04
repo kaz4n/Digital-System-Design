@@ -323,9 +323,9 @@ real hardware we show the direction of the response; the closed-loop behaviour i
 \texttt{sim/\allowbreak tb\_wheel\_loop.sv}) connects the RTL PD controller to a model of the cube: motor speed follows the duty with a 0.12~s lag (200~rpm at
 100\%), the firmware's duty mapping with friction compensation runs at the 100~Hz frame rate, and the cube rate comes
 from the momentum equation with $J_w/J_b = 0.02$. From 20\textdegree{} the cube reaches the $\pm2^\circ$ band in
-1.5~s in all cases. With $K_d = 0$ it overshoots by 0.60\textdegree; with $K_d = 8$ per \textdegree/s the overshoot
-drops to 0.29\textdegree{} and the settling time stays the same. The wheel speed shows the momentum exchange: about
-$-110$~rpm to turn the cube, then back to zero to stop it.
+1.2~s in all cases. With $K_d = 0$ it overshoots by 0.81\textdegree; with $K_d = 8$ per \textdegree/s the overshoot
+drops to 0.27\textdegree{} and the settling time stays the same. The wheel speed shows the momentum exchange: about
+$-136$~rpm to turn the cube, then back to zero to stop it.
 \fig{wheel_loop.png}{Closed-loop simulation: RTL PD controller with a cube, wheel and motor model, $K_d = 0$, 8 and 16.}
 
 \subsection{Reaction-wheel control (our proposed feature)}
@@ -333,7 +333,9 @@ $-110$~rpm to turn the cube, then back to zero to stop it.
 The PD controller in the FPGA drives two wheels through the ESP32 and an L9110S that has its own 5~V supply. The
 wheels run only when the switch, the sensors, the calibration and the SUN state allow it and no IMU or
 disagreement fault is set. The first board test used duty = $|\text{cmd}|/4$; at 26\% duty the geared motors did
-not start. We added static-friction compensation in the firmware: any command above 40 counts gets 45 to 70\% duty.
+not start. We added static-friction compensation in the firmware: any command above 40 counts gets 60 to 80\% duty. In the
+final cube the motors still started only once and then stopped: the L9110S switches too slowly for our first 20~kHz
+PWM, so we lowered it to 2~kHz and both wheels then started every time.
 In the hand-held run every enabled frame had a command with the sign that pushes the cube back, and the command was
 zero whenever a wheel was disabled. Pulling the UART wire stopped the wheels.
 \fig[0.85\linewidth]{motor_test.png}{Board test: angle error and wheel commands while turning the sensor by hand.}
