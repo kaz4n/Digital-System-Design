@@ -10,7 +10,7 @@ Press BTNU with the cube still (gyro calibration, LED3 off when done). DAC sourc
 
 | t | Who | Action | What the audience sees | Which requirement |
 |---|---|---|---|---|
-| 0:00 | M3 | Point at the terminal and the dashboard header | JSON lines arriving twice per second; dashboard "LIVE", 50 frames/s, CRC errors 0 | UART frame, ESP32 parser, MQTT ≥ 1/s |
+| 0:00 | M3 | Point at the terminal and the dashboard header | JSON lines arriving twice per second; dashboard "LIVE", 100 frames/s, CRC errors 0 | UART frame, ESP32 parser, MQTT ≥ 1/s |
 | 0:15 | M2 | Dashboard DAC panel, source triangle | commanded and loopback voltage traces overlap (1 Hz triangle, 0…0.82 V) | DAC output + loopback |
 | 0:30 | M2 | Press **BTNR** until LED16 is red (source = roll); tilt the cube left/right | DAC voltage follows the roll angle; LED on JB2 dims/brightens | bounded angle → DAC (Topic B) |
 | 0:50 | M1 | Cover the LDR with a finger | light bar drops; after 0.1 s **ECLIPSE** (LED6 off, LED17 blue); wheels off on the dashboard; uncover → SUN | XADC + hysteresis FSM, low-power mode |
@@ -18,7 +18,7 @@ Press BTNU with the cube still (gyro calibration, LED3 off when done). DAC sourc
 | 1:25 | M3 | Press **BTND**, then **BTNL** | "injected CRC / sync" counters go 1/0 → 1/1; CRC errors +1, header errors +1; frames keep flowing (resync) | CRC-8, fault injection, recovery |
 | 1:45 | M2 | Flip **SW12** on, wait 1 s, then off | ACC DISAGREE flag (fused roll drifts away from accel roll), both wheels **off**; flag clears after SW12 off | sensor fusion fault detection + policy |
 | 2:05 | M1 | Bring a small magnet (or a motor) near the magnetometer | MAG FAULT flag, yaw continues from the gyro | magnetometer fault fallback |
-| 2:15 | M2 | **Plug in the motor power bank.** Press BTNC, rotate the cube by hand about Z, then tilt about X | wheel A spins against the yaw rotation, wheel B against the roll; dashboard bars show cmd_a / cmd_b | reaction-wheel control (custom feature) |
+| 2:15 | M2 | **Plug in the motor power bank.** Cube calibrated flat (BTNU), tilt it sideways, then twist it | wheel B spins toward level, wheel A against the yaw rotation; dashboard bars show cmd_a / cmd_b | reaction-wheel control (custom feature) |
 | 2:45 | M2 | Unplug JA1 for a moment | both wheels stop within 0.2 s (watchdog) | safety |
 | 2:55 | all | End, unplug the motor power bank | | |
 
