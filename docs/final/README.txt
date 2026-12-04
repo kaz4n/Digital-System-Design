@@ -17,7 +17,7 @@ Yousef Alawadi      Student ID: 100064895
 Submission files
 ----------------
 CCEN408_Presentation.pptx      13 slides with timed notes for all three speakers
-CCEN408_Report.pdf             Four-page summary report, including results and limitations
+CCEN408_Report.pdf             10-page illustrated summary report, including results and limitations
 CCEN408_Source.zip             Buildable project, supporting tools and evidence
 README.txt                     Team, file list, build and operation instructions
 
@@ -110,6 +110,9 @@ The 210-second loss run supplies the baseline loss and parser-latency results. T
 
 Rebuild the report from Source/ with Tectonic:
     tectonic docs/final/report/main.tex
-The command writes docs/final/report/main.pdf. Physical captures are from the
+The command writes docs/final/report/main.pdf. The 12-page reference edition adds
+bench wiring checks and a decoded UART frame. Build it with:
+    tectonic docs/final/report/full_report.tex
+Both editions use report_body.tex and the packaged figures. Physical captures are from the
 recorded bench sessions. The later ESP32 wiring-test watchdog change was
 compiled and checked on a host with simulated UART loss.

@@ -19,7 +19,7 @@ A small CubeSat demonstrator on a **Nexys A7-100T** FPGA:
 Only the sensors are wired to the FPGA. The FPGA does all the maths, including the controller; the ESP32 turns the
 commands into PWM and handles the network.
 
-The report is `docs/final/report/main.tex` (PDF: `docs/final/CCEN408_Report.pdf`), the slides `docs/final/CCEN408_Presentation.pptx`. In the submission folder, both documents sit alongside the source archive.
+The upload folder contains the [10-page illustrated report](docs/final/CCEN408_Report.pdf), the slides and the source archive. The [12-page reference edition](docs/final/CCEN408_Report_Full.pdf) adds a wiring walkthrough and an annotated UART frame. Both PDFs build from the same [editable report](docs/final/report/report_body.tex). The earlier Word draft predates the USB timing measurements.
 
 ## Folders
 

@@ -1,0 +1,198 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[a4paper,left=20mm,right=20mm,top=21mm,bottom=21mm,headheight=14pt,headsep=7mm,footskip=10mm]{geometry}
+\usepackage{graphicx,booktabs,xcolor,tabularx,array,amsmath,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={CubeSat Attitude Platform},pdfauthor={Tarek Alhafez, Abdulaziz Alameri and Yousef Alawadi},pdfsubject={CCEN408 Group 1 technical report}}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\definecolor{ku}{HTML}{0047BA}
+\definecolor{ink}{HTML}{182A42}
+\definecolor{muted}{HTML}{41556B}
+\setlength{\emergencystretch}{1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\raggedbottom
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.22}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{muted}CCEN408\enspace /\enspace Digital System Design}
+\fancyhead[R]{\small\sffamily\color{muted}Group 1\enspace /\enspace Fall 2026}
+\renewcommand{\headrulewidth}{0.35pt}
+\fancyfoot[L]{\small\sffamily\color{muted}CubeSat Attitude Platform}
+\fancyfoot[R]{\small\sffamily\color{muted}\thepage}
+\graphicspath{{../../evidence/}{../../evidence/sim/}{../../evidence/ila/}{../../evidence/scope/}{../../evidence/photos/}{../../evidence/usb_latency/}{../../evidence/build/}{../fig/}}
+\newcommand{\heading}[1]{\pdfbookmark[0]{#1}{report.\thepage}{\noindent\sffamily\bfseries\fontsize{22}{26}\selectfont\color{ku}#1\par}\vspace{1mm}}
+\newcommand{\subhead}[1]{\par\vspace{1mm}{\noindent\sffamily\large\bfseries\color{ink}#1\par}\nopagebreak}
+\newcounter{evidence}
+\newcommand{\figcap}[1]{\stepcounter{evidence}{\small\sffamily\raggedright\color{muted}\textbf{Fig.\ \theevidence.}\enspace #1\par}}
+\newcommand{\photo}[3]{\par\noindent\begin{minipage}{\linewidth}\centering\includegraphics[width=\linewidth,height=#2,keepaspectratio]{#1}\par\vspace{1.3mm}\figcap{#3}\end{minipage}\par}
+\newcommand{\pair}[6]{\par\noindent\begin{minipage}[t]{0.486\linewidth}\vspace{0pt}\centering\includegraphics[width=\linewidth,height=#2,keepaspectratio]{#1}\par\vspace{1.3mm}\figcap{#3}\end{minipage}\hfill\begin{minipage}[t]{0.486\linewidth}\vspace{0pt}\centering\includegraphics[width=\linewidth,height=#5,keepaspectratio]{#4}\par\vspace{1.3mm}\figcap{#6}\end{minipage}\par}
+\input{numbers.tex}
+\begin{document}
+\heading{CubeSat Attitude Platform}
+{\large\sffamily Real-time attitude visualization and telemetry\par}
+{\sffamily Tarek Alhafez, Abdulaziz Alameri and Yousef Alawadi\\
+Topic B equivalent\enspace /\enspace Prof.\ Hani Saleh\enspace /\enspace 4 December 2026\par}
+\subhead{What happens when we tilt the cube?}
+Tip the cube forward and the pitch wheel receives a command to bring it back toward level. Cover the light sensor while holding that same tilt and the wheel command drops to zero. The dashboard shows the angle, the command and the change from SUN to ECLIPSE. We wanted someone watching the laptop to be able to explain that change using the same measurements the controller saw.
+\pair{cube_on_bench.jpg}{52mm}{The 3D-printed frame holds the electronics and gives us a repeatable orientation for hand-tilt tests.}{bench_setup.jpg}{52mm}{The bench setup. We read the digital records on the laptop and probed the same system with the oscilloscope.}
+\subhead{What we could measure on the bench}
+We built the controller on a Nexys A7 FPGA and used an Arduino Nano ESP32 to drive the motors and send telemetry to the laptop. We checked each axis by hand. In 3,994 enabled frames on each axis, the command always had the direction needed to reduce the measured error. We then used the same controller in a simulation to see how a freely rotating body would settle.
+
+Two features made the cube easier to debug. The FPGA compares independent estimates of tilt before allowing the wheels to run. The dashboard displays those decisions alongside the live angles, light level and link errors. We can introduce a fault with a switch and follow its effect without rewiring the hardware.
+
+A second test followed a sensor sample all the way to the laptop. All 100 sampled USB records arrived within the 10\,ms target. The largest measured upper bound was 8.96\,ms, including the trip back to the FPGA to acknowledge receipt. This gave us a way to check the complete path using the two USB ports already on the bench.
+
+\newpage
+\heading{How the boards work together}
+The FPGA works to a fixed schedule. It reads the sensors, estimates the angles and decides what the wheels should do. The ESP32 receives one snapshot of those decisions every 10\,ms. From that snapshot it drives the motors, serves the dashboard and publishes over Wi-Fi. A slow network connection can delay a dashboard update while the FPGA keeps sampling.
+\photo{architecture.png}{79mm}{Follow the signals from the light and motion sensors through the FPGA to the Nano. The analog return path gives the FPGA a measurement of its own DAC output.}
+\subhead{One clock, four useful rates}
+The board supplies 100\,MHz. Inside the FPGA, one 25\,MHz clock drives the logic. Clock enables tell each block when it is due for work. A one-clock valid pulse marks a new sample. The attitude filter consumes the IMU sample and marks its result valid when the angle calculation finishes. The telemetry framer latches the values together before transmitting them.
+
+\par\noindent\begin{tabularx}{\linewidth}{@{}p{34mm}p{24mm}L@{}}\toprule
+\textbf{Path} & \textbf{Rate} & \textbf{What crosses the interface}\\\midrule
+Analog in and out & 1\,kHz & The XADC returns light and DAC feedback codes. The DAC accepts a new 12-bit command.\\
+Digital sensors & 500\,Hz IMU & The I\textsuperscript{2}C reader supplies signed acceleration and angular-rate samples to the attitude filter.\\
+FPGA to Nano & 100 frames/s & UART carries a complete snapshot with a sequence number, wheel commands, state and CRC.\\
+Nano to broker & 2 updates/s & The Nano publishes a slower view of the same system over MQTT.\\\bottomrule
+\end{tabularx}
+
+The 66-byte UART frame takes 1.43\,ms at 460,800 baud. A sequence number exposes a missing frame and CRC-8 lets the Nano reject a damaged one.
+
+The two analog inputs are on separate XADC channels. A 12-bit code represents $\mathrm{code}/4096$ volts over the 1\,V range. VAUX3 reads the light divider and VAUX10 reads the filtered output. The IMU and magnetometer share SDA and SCL. A link watchdog on the Nano stops the motors if it goes 200\,ms without a good frame. The course-approved external sensors and PWM/RC output let us build the complete signal path with the hardware we had.
+
+\newpage
+\heading{From sensor bytes to an angle}
+An accelerometer on a still cube tells us which way gravity points. During a quick hand movement it also feels our push. The gyro follows that movement well, but a small bias builds into an angle error when we integrate it. We use the gyro to follow each short movement and let gravity gently pull roll and pitch back toward a reliable reference.
+\photo{ila_i2c.png}{55mm}{On-board logic-analyzer capture of an IMU register read. The repeated START changes the bus direction so the FPGA can read the sensor without releasing the transaction.}
+\subhead{Reading one real sample}
+The MPU6500 uses I\textsuperscript{2}C address \texttt{0x68}. At about 390\,kHz, the FPGA writes register \texttt{0x3B}, issues a repeated START and reads a burst. In the capture, the first two data bytes are \texttt{FD 70}. Together they represent $-656$ signed counts. At 16,384 counts per $g$, that axis saw about $-0.040\,g$. The FPGA checks acknowledgements as it goes. A missing sensor clears its health flag. The QMC5883P magnetometer shares the bus at \texttt{0x2C} and supplies the heading reference.
+\subhead{Keeping small movements}
+At 500\,Hz there are only 2\,ms between gyro samples. We keep 16 fractional bits in the internal angle so a slow turn can accumulate over many updates. One shared CORDIC calculates angles. For roll and pitch, the update can be written as
+\[
+\theta_p=\theta_{\rm previous}+\omega\,(0.002\,\mathrm{s}),\qquad
+\theta_{\rm new}=\theta_p+\frac{\theta_{\rm accel}-\theta_p}{128}.
+\]
+Only one part in 128 of the difference enters each update. At this rate the correction takes roughly 0.26\,s to remove about two-thirds of a steady error. Yaw uses a weaker magnetic correction, one part in 256. On the wire we send angles in steps of $1/128$ degree. That smaller format preserves the resolution needed for the display.
+\photo{attitude_fusion.png}{54mm}{RTL simulation of the filter. The left panel shows roll during a synthetic rotation. The right panel shows the magnetic heading crossing the angle wrap and the yaw estimate responding. The bench uses the gains described above.}
+
+\newpage
+\heading{Using light to decide when to run}
+A shadow rarely has a clean edge on a workbench. As a hand passes over the light-dependent resistor (LDR), the voltage wanders through the boundary between light and dark. If one threshold controlled the motors directly, the wheels could keep switching on and off while the hand was nearly still.
+\pair{scope_ldr_steps.jpg}{46mm}{Oscilloscope view of the LDR node during a change in illumination. The trace shows the shape of the change.}{probe_wiring.jpg}{46mm}{Probe at the breadboard during testing. Logging the FPGA's digital reading alongside the electrical signal lets us compare it with the state decision.}
+\subhead{Give sunrise and sunset different thresholds}
+We average the last 16 samples at 1\,kHz. A running sum adds the newest value and removes the oldest. Even at full scale the sum is only $16\times4095=65{,}520$, so it fits in 16 bits. The FPGA enters ECLIPSE below 250 counts and returns to SUN above 500. Those are about 61 and 122\,mV on the 1\,V XADC range. After a transition the state must stay there for at least 100\,ms.
+\photo{ldr_cover.png}{67mm}{A minute of covering and uncovering the sensor. The light reading varies continuously while the state changes only when the two thresholds and the minimum time allow it.}
+The raw reading crossed 500 counts 86 times. Our state machine changed state eight times, with no two transitions within half a second. ECLIPSE inhibits both wheels. The ESP32 also times repeated light and dark intervals to display a simulated orbital phase, with sunrise as its starting point. One inexpensive sensor gives the operator both a motor interlock and a visible event to follow on screen.
+
+\newpage
+\heading{Checking the analog output}
+We wanted a voltage we could probe as well as a number on the dashboard. The FPGA maps roll to a 12-bit command. Level gives about 2,048 counts, and $-90^\circ$ to $+90^\circ$ spans the full range. For testing we can select a slow triangle instead. Its repeated sweep makes gain errors easy to see.
+\pair{scope_pwm_dac_mid.jpg}{47mm}{Before the RC filter, the FPGA pin switches every 163.84\,$\mu$s at a fixed duty setting. The duty cycle carries the analog command.}{scope_dac_triangle.jpg}{47mm}{After the RC filter, the slow triangle is visible on the scope. We used a separate ADC capture to measure its voltage swing.}
+\subhead{Measure what comes back}
+The 25\,MHz clock and 4,096 duty steps give a 6.10\,kHz PWM carrier. The RC network smooths that carrier and passes a slow-changing angle. We wired its output back to VAUX10. If the commanded code rises but the return voltage stays flat, the FPGA can see the problem for itself.
+\photo{loopback_triangle.png}{66mm}{Commanded triangle and measured return. Their shapes track closely. Comparing the scales also exposes the lower gain of the assembled analog path.}
+Over 1,205 frames, the fitted slope was 0.657 return counts per command count. The divider predicted 0.825, so the measured gain was about 20\% lower. The correlation was 0.9982. We used the measured gain for the feedback check. A separate 10,000-sample Nano ADC capture measured a 0.676\,V peak-to-peak swing and a 1.012\,s period. The filter works for this waveform and for slow attitude changes. Its bandwidth limits how quickly the voltage can follow a command.
+
+\newpage
+\heading{Getting the wheels to push the right way}
+A reaction wheel turns the body by changing its own speed. We mounted wheel A on the pitch axis and wheel B on the roll axis. We calibrate the cube while it is level so the controller remembers the attitude we want to return to. Yaw is available on the dashboard. The two physical wheels control pitch and roll.
+\pair{hand_tilt.jpg}{44mm}{Tilting the assembled cube by hand lets us change one axis at a time and watch the sign of its command.}{scope_motor_pwm.jpg}{44mm}{Motor-drive pulses on the scope. The Nano sends 2\,kHz PWM to the L9110S driver, which draws motor power from a separate 5\,V supply.}
+\subhead{Direction on the bench}
+The FPGA calculates $u=K_p(\theta_{\rm ref}-\theta)-K_d\omega$ and limits each command to $\pm4095$. The first term pulls toward level. The second backs off as the body turns toward its reference. For the direction test we set the derivative gain to zero. For every frame we could then predict that the command would have the same sign as the angle error.
+\photo{motor_test.png}{52mm}{Measured angles, errors and commands during the hand-tilt test. All 3,994 enabled frames on each axis had the expected command sign. Commands were zero whenever the corresponding enable was off.}
+\subhead{Settling in the model}
+\noindent\begin{minipage}[t]{0.54\linewidth}\vspace{0pt}\raggedright
+Holding the cube adds a torque of our own. We connected the same controller RTL to a model of a freely rotating body, wheel and motor. From $20^\circ$ it reached the $\pm2^\circ$ band in about 1.2\,s. With the derivative setting at 8, overshoot fell from $0.81^\circ$ to $0.27^\circ$. The tilt test checks direction. The model gives us a settling time.
+\end{minipage}\hfill\begin{minipage}[t]{0.43\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{wheel_loop.png}\par
+\figcap{Simulated roll, wheel speed and drive. The inset compares overshoot around level.}
+\end{minipage}\par
+
+\newpage
+\heading{When the sensors disagree}
+A controller that trusts a drifting gyro can start turning a wheel even when the cube is sitting still. We gave the FPGA a second view of tilt from the accelerometer. If the two estimates differ by more than $10^\circ$ for 0.2\,s, the disagreement flag inhibits both wheels. The estimates must come back within $5^\circ$ for 0.2\,s to clear it.
+\photo{fusion_test.png}{74mm}{Physical fault-injection run. SW12 introduces a gyro bias. The difference between the estimates grows, the fault flag rises and the roll-wheel enable stays low while the fault is active.}
+We flipped SW12 to add a known $50^\circ$/s gyro bias. The flag rose 0.81\,s after the switch moved. That time includes the estimates drifting apart far enough to cross the threshold. Their largest separation was $15.2^\circ$. Wheel B stayed inhibited throughout the flagged interval, and the flag cleared 0.50\,s after we released the switch.
+\photo{dashboard_states_compact.png}{73mm}{Dashboard snapshots from the bench capture the operator's view during eclipse, a damaged UART frame, an injected sensor disagreement and a hand tilt.}
+The response depends on which measurement is in doubt. If the IMU goes silent for 50\,ms, the FPGA inhibits both wheels. Shaking temporarily suppresses the gravity correction, and an unhealthy magnetic reading leaves yaw on gyro integration. A persistent DAC mismatch raises its own flag. These separate indicators let us tell a bad analog output from a motion-sensor problem at the dashboard.
+
+\newpage
+\heading{Timing a sample all the way to USB}
+At 100 frames per second, a new snapshot is due every 10\,ms. First we measured the time from the FPGA's frame latch to the Nano accepting the CRC. Across 21,016 frames the median was 2.96\,ms and the maximum was 7.60\,ms. That measurement ends inside the Nano. To find out when the laptop could actually use a reading, we ran a second experiment.
+
+A diagnostic FPGA image timestamped the IMU sample associated with a frame. After reading the complete line from the Nano's USB port, the laptop echoed the frame number to the FPGA over the Nexys USB port. The same 25\,MHz FPGA clock timed both ends. Since the laptop had already received the line before sending its reply, the elapsed time is an upper bound on delivery to the laptop.
+\photo{usb_output_bounds.pdf}{61mm}{One point per matched acknowledgement, probing every tenth USB record. All 100 probes matched with no sequence gaps. Every bound fell below the 10\,ms target. The median was 4.39\,ms and the maximum was 8.96\,ms.}
+\subhead{What reached the broker}
+\photo{mqtt_15min.png}{49mm}{Intervals between consecutive MQTT messages at the broker during a separate 15-minute run. One delayed arrival stands apart from the half-second cadence.}
+The publishing target was one update per second or faster. The Nano published every 500\,ms on average, with a maximum device-side interval of 563\,ms. The broker received all 1,801 messages in sequence. One arrival gap reached 1.63\,s. Someone watching remotely can see a pause in network delivery even while the electronics keep producing data.
+
+\newpage
+\heading{Verification from RTL to the bench}
+We used simulation for cases we wanted to repeat exactly and board captures for boundaries where wiring, analog gain or host timing could change the result. For example, a simulation can prove a given UART bit sequence makes the expected frame. Receiving 21,016 consecutive frames on the Nano also checks the physical connection at speed.
+\par\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{32mm}L@{}}\toprule
+\textbf{Check} & \textbf{What we observed}\\\midrule
+Unit and integration & All 15 self-checking Verilator benches passed. The accelerated top-level bench decoded 83 valid frames. The board-rate bench decoded 360 at 10.000\,ms intervals, with shortened startup and calibration.\\
+Loss and recovery & In 210\,s the Nano counted 21,016 frames. The independent laptop recorder counted 21,004 in its capture window. Neither sequence had a gap. In a separate button test, the Nano counted one CRC error and one header error, then continued receiving.\\
+Serial DAC option & An on-board logic analyzer captured all 16 bits of word \texttt{0x0D60}, a 160\,ns serial clock period and a 2.56\,$\mu$s select pulse. This verifies the DA2 digital interface. The voltage measurements on page 5 use the assembled PWM/RC circuit.\\
+\bottomrule\end{tabularx}
+\subhead{What fits on the FPGA}
+\photo{resources.png}{62mm}{Routed resource use by module on the Nexys A7-100T. The attitude filter accounts for the largest share of LUTs, where it performs its fixed-point angle calculations.}
+Vivado 2025.2 reported \LUT{} LUTs, \FF{} flip-flops, \DSP{} DSP slices and zero block RAMs. The 25\,MHz clock met setup by \WNSsys\,ns and hold by \WHSsys\,ns. The worst setup slack across all clocks was $+\WNS$\,ns. Vivado estimated 0.115\,W on the FPGA chip. The motors draw from their own supply.
+
+The earliest UART setting took 5.73\,ms just to send a frame. Raising the baud rate from 115,200 to 460,800 cut that to 1.43\,ms. The median frame-latch-to-parser time fell from 7.32 to 2.96\,ms between those runs. This was a larger improvement than we could have obtained by shaving a few FPGA clock cycles off the calculations.
+
+\newpage
+\heading{What the prototype demonstrates}
+The clearest result came from tilting the cube and then shading the LDR while holding the tilt. The angle still calls for a correction, but the state changes to ECLIPSE and the command drops out. The same telemetry frame carries both pieces of information, so we can explain why a wheel stopped by looking at what the FPGA knew at that instant.
+\subhead{Results and practical limits}
+\par\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{36mm}L@{}}\toprule
+\textbf{Question} & \textbf{Answer from our tests}\\\midrule
+Can the system keep up? & The FPGA sampled the XADC at 1\,kHz against a 500\,Hz minimum and updated the DAC at 1\,kHz against a 100\,Hz minimum. All 100 USB probes met the 10\,ms output target, including the acknowledgement trip. The 210\,s run had zero sequence gaps against a loss limit of 0.1\%.\\
+Can we trust the light state? & The raw light crossed a single threshold 86 times. The filtered state changed eight times. Extreme illumination can clip the 1\,V input. In a separate 6,000-frame light log, the highest code was 3,577 of 4,095. Both switching thresholds are well below that level.\\
+What did we verify about motion? & The physical tilt test verifies restoring direction on both axes. Free-body settling is a simulation result. The bench setup cannot give us the in-flight settling time of a satellite.\\
+Where is the analog limit? & The measured output follows a 1\,Hz triangle, with a gain about 20\% below the divider estimate. Feeding the measured voltage back lets us detect a persistent deviation from the calibrated response.\\\bottomrule
+\end{tabularx}
+\subhead{Who built what}
+\textbf{Tarek Alhafez \enspace 100064737.} Project concept, calculations and integration. Tarek designed the state machines, attitude estimator, wheel controller and DAC, and handled telemetry processing, ESP32 firmware and the dashboard.
+
+\textbf{Abdulaziz Alameri \enspace 100064849.} Abdulaziz implemented the UART connection between the FPGA and ESP32 and the I\textsuperscript{2}C connection between the FPGA and the digital sensors.
+
+\textbf{Yousef Alawadi \enspace 100064895.} Yousef designed the 3D CubeSat body, wired the motors and worked on the LDR light-sensing subsystem.
+
+\subhead{Project files and AI-use record}
+The submission README gives the build and run commands. The source archive includes the RTL, firmware, bench logs, scope images and routed timing reports. The team identifies the ESP32 firmware, dashboard and selected testbenches as AI-assisted. The full record in \texttt{docs/ai\_use\_log.md} covers verification, final review changes, diagnostic timing instrumentation, report preparation and the disputed implementation attributions.
+
+\ifdefined\ExtendedReport
+\newpage
+\heading{Bench connections and first checks}
+We brought the cube up one path at a time. With motor power disconnected, we checked that the Nano's good-frame count advanced and that a hand tilt changed the reported angle. Only then did we enable one wheel at a time. That order makes it easier to tell a sensor-axis swap from a reversed motor connection.
+\photo{wiring.png}{80mm}{Bench wiring. The FPGA and Nano share ground and the UART line. The motor driver has a separate 5\,V supply. The two analog channels measure different points in the circuit.}
+\subhead{Three checks we could make with one probe}
+\textbf{Sensor input.} Connect the probe to the LDR divider. Cover and uncover the sensor, then compare the voltage movement with the raw VAUX3 reading. After averaging, crossing the lower threshold should put the dashboard into ECLIPSE.
+
+\textbf{Analog output.} Select the triangle source and compare JB1 with the filtered node. The first point carries the 6.10\,kHz carrier. The second is the smooth signal returned to VAUX10.
+
+\textbf{Motor drive.} Calibrate while level and select one wheel axis. With the sensor uncovered, tilt through level and watch the signed command change direction. The motor driver uses a separate 2\,kHz PWM signal. Its practical duty range is 60--80\% once the command gets past the motor deadband.
+\pair{wheel_wiring.jpg}{40mm}{Motor and leads during wiring checks. Reversing the direction command should reverse the drive across these two terminals.}{scope_pwm_dac_high.jpg}{40mm}{A higher duty setting at the FPGA's analog-output pin. Its period stays fixed while the high part of each cycle changes.}
+
+\newpage
+\heading{How to read a telemetry frame}
+The first three bytes tell the receiver where to start and how much data to expect. At 460,800 baud the full 66-byte frame takes about 1.43\,ms on the wire, including start and stop bits. That leaves time inside each 10\,ms interval for the receiver to validate a complete snapshot.
+\photo{ila_uart.png}{47mm}{On-board logic analyzer at the transmitter. The captured bytes begin with \texttt{AA 55 3E}. The first start bit follows the frame strobe by one 25\,MHz clock cycle, or 40\,ns.}
+\par\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{32mm}L@{}}\toprule
+\textbf{Bytes} & \textbf{How to read them}\\\midrule
+\texttt{AA 55} & Synchronization markers. The parser looks for this pair when searching for the next frame.\\
+\texttt{3E} & Length of the payload, 62 bytes in this design.\\
+62 payload bytes & 31 little-endian 16-bit words. These carry sensor samples, angles, control and status data, including the frame sequence.\\
+1 checksum byte & CRC-8, polynomial \texttt{0x07}, calculated over the length and payload. A failed check increments the error counter.\\\bottomrule
+\end{tabularx}
+\subhead{What a bad frame looks like}
+In the final button test we deliberately damaged one checksum and one synchronization header. The Nano counted one of each error and two missing frames, with 6,004 good frames over the run. A host stress test also shows the limit of CRC-8. At a simulated bit-error rate of $10^{-3}$, seven of 4,150 corrupted frames escaped detection. The 200\,ms good-frame watchdog handles loss of fresh commands at the motor output.
+\photo{ila_da2_pwm.png}{44mm}{A second digital output checked on the same FPGA. The analyzer captures the DA2 serial word and PWM timing independently of the Nano's UART receiver.}
+\subhead{Following the evidence}
+To decode another record, use \texttt{docs/telemetry\_frame.md} in the source archive. The I\textsuperscript{2}C, DA2 and UART captures are under \texttt{docs/evidence/ila/}. The 100 individual USB bounds and the method used to match frame numbers are in \texttt{docs/evidence/usb\_latency/}. After the timing run we restored the submitted FPGA image and checked a further 201 consecutive frames with zero CRC errors.
+\fi
+\end{document}

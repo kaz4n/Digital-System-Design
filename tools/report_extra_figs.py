@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Extra report figures from the final evidence:
+  docs/evidence/usb_latency/usb_output_bounds.pdf   measured sample-to-host acknowledgement bounds
   docs/evidence/mqtt_15min.png        MQTT receipt intervals over 15 min (timeline + histogram)
   docs/evidence/build/resources.png   LUT / FF / DSP per module (Vivado hierarchical utilization)
   docs/evidence/photos/build_photos.jpg  the built cube, the bench and a hand-tilt during the wheel test
@@ -35,6 +36,27 @@ def mqtt():
     a2.set_yscale("log"); a2.set_xlabel("interval (ms)"); a2.set_ylabel("count")
     a2.set_title(f"{100 * sum(x <= 1000 for x in d) / len(d):.2f} % of intervals <= 1 s", fontsize=9.5)
     fig.tight_layout(); fig.savefig(os.path.join(EV, "mqtt_15min.png")); plt.close(fig)
+
+
+def usb_latency():
+    directory = os.path.join(EV, "usb_latency")
+    capture = os.path.join(directory, "usb_latency_20261204_221102_297349.csv")
+    with open(capture, newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    times = [float(row["upper_bound_ms"]) for row in rows]
+    probes = list(range(1, len(times) + 1))
+    peak = times.index(max(times))
+    fig, ax = plt.subplots(figsize=(8.0, 2.5))
+    ax.plot(probes, times, color=plotstyle.KU_BLUE, lw=0.8, marker=".", ms=4)
+    ax.axhline(10, color="#475569", ls="--", lw=1)
+    ax.text(1, 10.2, "10 ms target", va="bottom")
+    ax.annotate(f"{times[peak]:.2f} ms", (probes[peak], times[peak]),
+                xytext=(6, -2), textcoords="offset points", va="center")
+    ax.set(xlabel="Probe number (every tenth USB record)", ylabel="Upper bound (ms)",
+           xlim=(-1, 103), ylim=(0, 11.4))
+    fig.tight_layout()
+    fig.savefig(os.path.join(directory, "usb_output_bounds.pdf"), metadata={"CreationDate": None})
+    plt.close(fig)
 
 
 def resources():
@@ -85,6 +107,7 @@ def main():
     a = ap.parse_args()
     plotstyle.apply()
     mqtt()
+    usb_latency()
     for r in resources():
         print(r)
     if a.photos:
