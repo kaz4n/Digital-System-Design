@@ -22,7 +22,7 @@ def num(pat, txt, d="?"):
 
 loss = rd("loss10k_summary.txt")
 lat = rd("latency_esp32_latency_summary.txt")
-mq = rd("mqtt_log_summary.txt")
+mq = rd("mqtt_log_15min_summary.txt")
 tim = rd("build/timing_summary.rpt")
 util = rd("build/utilization.rpt")
 tb = rd("build/testbench_results.txt")

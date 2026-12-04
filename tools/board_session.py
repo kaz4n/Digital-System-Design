@@ -45,16 +45,17 @@ def run_with_cues(cmd, plan):
     print("\n".join(l for l in out.splitlines() if l.strip())[-1500:], flush=True)
 
 
-def snapper(url, stop):
+def snapper(url, stop, part=0):
     os.makedirs(SEQ, exist_ok=True)
-    for f in glob.glob(os.path.join(SEQ, "*")):
-        os.remove(f)
+    if part == 0:
+        for f in glob.glob(os.path.join(SEQ, "*")):
+            os.remove(f)
     i = 0
     while not stop.is_set():
         t = time.time()
         js = subprocess.run(["timeout", "3", "docker", "exec", "ccen408-mqtt", "mosquitto_sub",
                              "-t", "ccen408/cubesat/telemetry", "-C", "1"], capture_output=True, text=True).stdout
-        png = os.path.join(SEQ, f"dash_{i:03d}.png")
+        png = os.path.join(SEQ, f"dash_p{part}_{i:03d}.png")
         subprocess.run(["timeout", "20", "google-chrome", "--headless=new", "--disable-gpu", "--no-sandbox",
                         "--window-size=1280,1900", "--virtual-time-budget=2500", f"--screenshot={png}", url],
                        capture_output=True)
@@ -105,6 +106,7 @@ def pick_states():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dash", default="http://10.231.218.168/")
+    ap.add_argument("--part", type=int, default=0, help="run only part 1, 2 or 3")
     a = ap.parse_args()
     py = sys.executable
 
@@ -117,24 +119,27 @@ def main():
     time.sleep(15)
 
     stop = threading.Event()
-    snap = threading.Thread(target=snapper, args=(a.dash, stop), daemon=True)
+    snap = threading.Thread(target=snapper, args=(a.dash, stop, a.part), daemon=True)
     snap.start()
 
-    say("PART 1 of 3: sun sensor and link fault injection (60 s)")
-    run_with_cues([py, "tools/live_test.py", "--seconds", "60"], [
-        (3, "COVER the LDR with your finger/card"), (8, "UNCOVER"),
-        (14, "COVER"), (19, "UNCOVER"),
-        (25, "COVER"), (30, "UNCOVER"),
+    if a.part in (0, 1):
+      say("PART 1 of 3: sun sensor and link fault injection (60 s)\nUse a phone FLASHLIGHT as the Sun: 'SUN' = flashlight on the LDR, 'ECLIPSE' = cover it completely")
+      run_with_cues([py, "tools/live_test.py", "--seconds", "60"], [
+        (2, "SUN: shine the flashlight on the LDR"), (7, "ECLIPSE: flashlight away + cover the LDR fully"),
+        (12, "SUN"), (17, "ECLIPSE"),
+        (22, "SUN"), (27, "ECLIPSE"), (32, "SUN, keep the light on"),
         (38, "press BTND once (CRC error)"), (46, "press BTNL once (sync error)"),
         (55, "wait...")])
 
-    say("PART 2 of 3: sensor-fusion fault (25 s)")
-    run_with_cues([py, "tools/frame_log.py", "fusion", "--seconds", "25"], [
+    if a.part in (0, 2):
+      say("PART 2 of 3: sensor-fusion fault (25 s)")
+      run_with_cues([py, "tools/frame_log.py", "fusion", "--seconds", "25"], [
         (5, "flip SW12 UP (fake gyro drift)"), (13, "flip SW12 DOWN"), (20, "wait...")])
 
-    say("PART 3 of 3: reaction wheels (40 s). PLUG IN the motor power now.\nStarting in 10 s.")
-    time.sleep(10)
-    run_with_cues([py, "tools/frame_log.py", "motor", "--seconds", "40"], [
+    if a.part in (0, 3):
+      say("PART 3 of 3: reaction wheels (40 s). PLUG IN the motor power now.\nStarting in 10 s.")
+      time.sleep(10)
+      run_with_cues([py, "tools/frame_log.py", "motor", "--seconds", "40"], [
         (2, "TILT FORWARD about 15 deg and hold (wheel A)"), (8, "back to FLAT"),
         (12, "TILT BACKWARD about 15 deg and hold (wheel A other way)"), (18, "FLAT"),
         (22, "TILT LEFT (sideways) about 15 deg and hold (wheel B)"), (28, "FLAT"),

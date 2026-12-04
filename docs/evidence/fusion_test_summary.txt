@@ -1,4 +1,4 @@
-fusion test: 1502 frames over 30.0 s
-  SW12 on at 12.25 s; max |fused roll - accel roll| while on: 16.2 deg
-  ACC_DISAGREE set 0.50 s after SW12 on; wheel-B enable while flagged: 0
-  SW12 off at 16.19 s; flag cleared 0.51 s later
+fusion test: 2502 frames over 24.9 s
+  SW12 on at 13.52 s; max |fused roll - accel roll| while on: 15.2 deg
+  ACC_DISAGREE set 0.81 s after SW12 on; wheel-B enable while flagged: 0
+  SW12 off at 17.45 s; flag cleared 0.50 s later

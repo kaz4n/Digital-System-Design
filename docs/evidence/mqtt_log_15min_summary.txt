@@ -1,0 +1,1 @@
+MQTT log 'mqtt_log_15min': 1801 messages in 900.0 s, interval mean 500.0 ms, min 0.1 ms, max 1631.7 ms, stdev 75.1 ms, missing mqtt_seq 0; publish interval (ESP32 clock) mean 500.0 ms, pub max 563 ms; broker gaps > 1 s: 1; publication period <= 1000 ms: MET

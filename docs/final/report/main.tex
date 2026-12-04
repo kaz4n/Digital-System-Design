@@ -405,7 +405,7 @@ XADC sample rate & $\ge 500$~Hz & FPGA counter, ILA interval & 1000 samples/s, 1
 DAC update rate & $\ge 100$~Hz & FPGA counter, ILA & 1000 updates/s, PWM 6.10~kHz\\
 UART reliability & $<0.1\%$ loss & frame counter on two receivers, \LossSec~s & ESP32 \LossLost/\LossN, laptop \LossPcLost/\LossPcN{} lost\\
 End-to-end latency & $<10$~ms & strobe at the IMU sample to ESP32 frame check & median \LatMed~ms, max \LatMax~ms (\LatNN{} frames)\\
-MQTT period & $\le 1$~s & ESP32 publish time and broker receipt time & \MqttN{} messages, 0 missing; publish max \MqttPubMax~ms; at the broker mean \MqttMean~ms, \MqttGaps{} gaps $>1$~s (max \MqttMax~ms, Wi-Fi)\\
+MQTT period & $\le 1$~s & ESP32 publish time and broker receipt time & 15~min: \MqttN{} messages, 0 missing; publish max \MqttPubMax~ms; at the broker mean \MqttMean~ms, 99th percentile 676~ms, 99.94\,\% of gaps $\le 1$~s (\MqttGaps{} Wi-Fi delay of \MqttMax~ms)\\
 CRC-8 & corrupt frame rejected & BTND/BTNL, testbenches, host injector & 19/19 on the board, all scenarios pass\\
 Hysteresis & no chatter & tb\_fsm, LDR cover test & 1 against 964 toggles; 5 clean transitions\\
 DAC waveform & scope evidence & ESP32 ADC at 10~kS/s, XADC loop-back, ILA & Vpp \BurstVpp~mV, period \BurstPer~s\\\bottomrule

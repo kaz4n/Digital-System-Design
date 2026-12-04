@@ -1,1 +1,1 @@
-LDR cover test, 90 s, 4501 frames: 5 state transitions (ECLIPSE at 54.2 s (light 230), SUN at 55.6 s (light 503), ECLIPSE at 60.5 s (light 231), SUN at 61.9 s (light 551), ECLIPSE at 89.9 s (light 235)); transitions < 0.5 s apart: 0; light range 60..4095; raw sample crossed 500 7 times (single-threshold comparison)
+LDR cover test, 60 s, 6002 frames: 1 state transitions (SUN at 8.8 s (light 502)); transitions < 0.5 s apart: 0; light range 308..3054; raw sample crossed 500 154 times (single-threshold comparison)
