@@ -24,3 +24,9 @@ vivado/build_ila/
 docs/final/*.pdf
 docs/final/report/*.aux
 docs/final/report/*.log
+
+# local inputs, not part of the project
+*.webp
+CCEN408_Fall_2026_FPGA_Course_Project*.docx
+docs/final_phase_prompt.md
+docs/linux_handoff_prompt.md
