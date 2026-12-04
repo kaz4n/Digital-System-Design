@@ -654,7 +654,7 @@ T(["Member", "Responsibilities", "Evidence they present"], [
 P("All members reviewed the integration (tb_top, hardware bring-up) and this report.")
 
 H("Appendix A  AI-use record")
-P('The team reports using AI assistance for the Arduino Nano ESP32 firmware and its web dashboard. AI also generated some testbenches and helped with related verification. The prompt summaries, checks and corrections are recorded in docs/ai_use_log.md.')
+P('The team identifies the ESP32 firmware, web dashboard, selected testbenches and related verification as the areas of AI assistance during implementation. The team disputes an earlier log that also attributes FPGA logic to the assistant. The AI-use record identifies the disputed entries and records assistance with submission preparation. See docs/ai_use_log.md.')
 
 # footer with page numbers
 for s in doc.sections:

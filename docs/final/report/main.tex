@@ -477,11 +477,6 @@ All three reviewed the integration and this report.
 % ------------------------------------------------------------------ A
 \appendix
 \section{AI-use record}
-We used an AI coding assistant (Claude by Anthropic, through Claude Code) in the final phase. The full log with
-the prompts, the generated parts, the checks and the corrections is \texttt{docs/ai\_use\_log.md}. Each generated
-block went through a self-checking testbench and a board test before we committed it. The assistant also found
-problems we then fixed: testbench races, a parser that lost the frame after a short one, wrong I\textsuperscript{2}C
-probe nets in the first ILA build, a latency definition that started at the frame instead of the sample, and the
-missing axis rotation for the vertical sensor board. We stay responsible for every design choice in this report.
+The team identifies the ESP32 firmware, web dashboard, selected testbenches and related verification as the areas of AI assistance during implementation. The team disputes an earlier log that also attributes FPGA logic to the assistant. The AI-use record identifies the disputed entries and records assistance with submission preparation. See \texttt{docs/ai\_use\_log.md}.
 
 \end{document}
