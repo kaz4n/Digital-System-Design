@@ -1,6 +1,6 @@
-# CubeSat Attitude Platform · Five-minute presentation script
+# CubeSat Attitude Platform · Presentation script
 
-Use the 10-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are slide-change cues, and the italic text is a visual cue. Aim for about 125 words per minute, with a breath between slides.
+Use the 13-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are slide-change cues, and the italic text is a visual cue. Aim for about 125 words per minute, with a breath between slides.
 
 ### 0:00–0:22 · Slide 1 · Tarek Alhafez
 
@@ -50,7 +50,25 @@ Use the 10-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are s
 
 > I designed the 3D CubeSat body and wired the motors. One wheel acts on pitch and the other on roll. When a motor speeds up its wheel, the cube feels a torque in the opposite direction. On the bench, we tilted the cube and checked that the wheel responded in the restoring direction. The curves here are from simulation. Adding gyro-rate feedback reduced the overshoot from about eight tenths of a degree to just under three tenths.
 
-### 4:20–5:00 · Slide 10 · All three
+### 4:20–4:50 · Slide 10 · Tarek
+
+*From PWM pulses to a triangle wave. Point to the scope capture, then the measurement beside it.*
+
+> We captured the signal twice. On the left, the FPGA pin switches at 6.104 kilohertz. The controller varies how long each pulse stays high. On the right, the resistor and capacitor smooth those pulses into the commanded triangle. We used the scope for timing and shape, and a separate ADC for amplitude. It measured 676 millivolts peak to peak.
+
+### 4:50–5:22 · Slide 11 · Tarek
+
+*How the cube recognizes eclipse. Point to the scope capture, then the measurement beside it.*
+
+> Yousef’s light sensor lets us simulate an eclipse with a flashlight and a cover. If we counted every crossing of 500 as a state change, we would count 86 in one minute. Our FPGA uses a moving average, separate entry and exit thresholds, and a short dwell time. It registered eight changes. That gives the wheel controller a stable signal for eclipse shutdown.
+
+### 5:22–5:55 · Slide 12 · Tarek
+
+*How a tilt reaches the motor. Point to the scope capture, then the measurement beside it.*
+
+> The scope tells us the motor driver is switching. To check the command direction, we tilted the cube by hand and logged the angle error alongside each command. In this run the derivative gain was zero, so command sign should follow error sign. It did, in every enabled frame on both axes. This bench test checks direction. The curves Yousef showed earlier measure settling in simulation.
+
+### 5:55–6:35 · Slide 13 · All three
 
 *Keep the team slide visible through both handoffs.*
 
@@ -62,4 +80,4 @@ Use the 10-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are s
 
 > **Tarek:** Thank you for watching.
 
-*Hold the team slide until 5:00.*
+*Hold the team slide until 6:35.*

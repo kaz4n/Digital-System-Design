@@ -2,13 +2,14 @@
 """Build docs/final/CCEN408_Presentation.pptx from the KU template (its own layouts,
 fonts, colours and footer), with figures and numbers from docs/evidence/.
     python3 tools/make_slides.py [path/to/KU_ppt_template.pptx]
-5-minute talk: 8 content slides + the template's end slide, speaker notes on each.
+13-slide talk with timed notes for all three presenters.
 """
 import copy
 import os
 import re
 import sys
 
+from PIL import Image
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
@@ -284,6 +285,47 @@ notes(s, "Yousef Alawadi (~30 s): A satellite has nothing to push against, so it
          "see on the right: our real Verilog PD controller in a simulated cube. P alone already returns the cube; the D "
          "term from the gyro reduces the overshoot caused by the motor lag. On the board we show the direction of the "
          "response in hand.")
+
+# ------------------------------------------------------------------ Tarek's oscilloscope evidence
+# The scope photos establish shape and timing. The independent ADC log supplies amplitude.
+scope_slides = [
+    (
+        'From PWM pulses to a triangle wave',
+        [
+            ('FPGA output', 'scope/scope_pwm_dac_mid.jpg', 'The carrier repeats every 163.8 µs.'),
+            ('After the RC filter', 'scope/scope_dac_triangle.jpg', 'The filtered output follows the 1 Hz triangle command.'),
+        ],
+        'The scope shows the shape. An independent ADC measured 0.676 V peak to peak.',
+    ),
+    (
+        'How the cube recognizes eclipse',
+        [
+            ('Light at the sensor', 'scope/scope_ldr_steps.jpg', 'Covering and uncovering the LDR changes its voltage.'),
+            ('Decision inside the FPGA', 'ldr_cover.png', 'The lower trace shows when the FPGA selected SUN or ECLIPSE.'),
+        ],
+        'In 60 seconds, the raw signal crossed 500 counts 86 times. The controller changed state 8 times.',
+    ),
+    (
+        'How a tilt reaches the motor',
+        [
+            ('At the motor driver', 'scope/scope_motor_pwm.jpg', 'The oscilloscope measured the 2.000 kHz motor PWM.'),
+            ('During a hand tilt', 'motor_test.png', 'Upper trace: pitch error and wheel A command. Lower: roll and wheel B.'),
+        ],
+        'Each wheel command had the restoring sign in all 3,994 enabled frames for that axis.',
+    ),
+]
+for title, panels, conclusion in scope_slides:
+    s = new("Title Only", title)
+    for x, (label, filename, caption) in zip((0.8, 6.87), panels):
+        text(s, x, 1.72, 5.7, 0.47, label, size=19, color=BLUE, bold=True)
+        path = os.path.join(EV, filename)
+        with Image.open(path) as photo:
+            width, height = photo.size
+        scale = min(5.64 / width, 2.98 / height)
+        w, h = width * scale, height * scale
+        pic(s, path, x + (5.64 - w) / 2, 2.30 + (2.98 - h) / 2, w=w, h=h)
+        text(s, x, 5.42, 5.68, 0.79, caption, size=15)
+    note_bar(s, 0.82, 6.43, 11.73, 0.53, conclusion, size=14)
 
 # ------------------------------------------------------------------ 8 demo + team
 s = new("Title Only", "Live demo and team contributions")
