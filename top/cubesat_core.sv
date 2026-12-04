@@ -10,7 +10,7 @@
 // SW[15:13] what the 7-seg show (see seven_seg_display.sv)
 // BTNC reference = current orientation (use it with the cube flat), BTNU recalibrate gyro (keep cube still 1.3 s)
 // reference is also set when calibration finish
-// telemetry frame: 23 words, see docs/telemetry_frame.md
+// telemetry frame: 31 words (66 bytes), see docs/telemetry_frame.md
 module cubesat_core #(
     parameter int CLK_HZ     = 100_000_000,
     parameter int BAUD       = 115_200,
