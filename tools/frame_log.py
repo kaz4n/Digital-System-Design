@@ -79,9 +79,9 @@ def fusion(rows, t):
 def motor(rows, t):
     st = col(rows, "status").astype(int)
     ena, enb = (st >> 3) & 1, (st >> 4) & 1
-    yaw, ty = col(rows, "yaw", 1 / 128), col(rows, "target_pitch", 1 / 128)
+    pit, tp = col(rows, "pitch", 1 / 128), col(rows, "target_pitch", 1 / 128)
     roll, tr = col(rows, "roll", 1 / 128), col(rows, "target_roll", 1 / 128)
-    ea, eb = (ty - yaw + 180) % 360 - 180, (tr - roll + 180) % 360 - 180
+    ea, eb = (tp - pit + 180) % 360 - 180, (tr - roll + 180) % 360 - 180
     ca, cb = col(rows, "cmd_a"), col(rows, "cmd_b")
     lines = [f"motor test: {len(rows)} frames over {t[-1]:.1f} s; Kp switch {(int(st[-1]) >> 8) & 15}, Kd switch {(int(st[-1]) >> 12) & 15}"]
     for name, e, c, en in (("A (pitch)", ea, ca, ena), ("B (roll)", eb, cb, enb)):
@@ -94,7 +94,7 @@ def motor(rows, t):
             lines.append(f"  wheel {name}: not enabled / not moved enough during the test")
     lines.append(f"  commands are 0 whenever the enable bit is 0: {bool(np.all(ca[ena == 0] == 0) and np.all(cb[enb == 0] == 0))}")
     fig, axs = plt.subplots(2, 1, figsize=(10, 5), sharex=True)
-    for ax, e, c, n in ((axs[0], ea, ca, "yaw error / wheel A"), (axs[1], eb, cb, "roll error / wheel B")):
+    for ax, e, c, n in ((axs[0], ea, ca, "pitch error / wheel A"), (axs[1], eb, cb, "roll error / wheel B")):
         ax.plot(t, e, label="target - angle (deg)")
         ax2 = ax.twinx(); ax2.plot(t, c, color="C1", label="command (-4095..4095)")
         ax.set_ylabel("deg"); ax2.set_ylabel("cmd"); ax.set_title(n, fontsize=9)

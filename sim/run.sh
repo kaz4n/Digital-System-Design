@@ -50,6 +50,8 @@ case "${1:-all}" in
   framer)   run_test framer   tb_framer           "$SIM/tb_framer.sv" "$ROOT/Telemetry/telemetry_framer.sv" "${UART_FILES[@]}" ;;
   top)      TRACE=" " run_test top      tb_top              "$SIM/tb_top.sv" "$SIM/i2c_slave_model.sv" "${TOP_FILES[@]}" \
                               "${I2C_FILES[@]}" "${ATT_FILES[@]}" "${MOTOR_FILES[@]}" "${UART_FILES[@]}" "${FX_FILES[@]}" ;;
-  all)      for t in uart sensor cordic attitude motor xadc fsm dac dacmon fault wheel framer display top; do bash "$0" "$t"; done ;;
-  *)        echo "unknown test '$1' (uart sensor cordic attitude motor xadc fsm dac dacmon fault wheel framer display top all)"; exit 1 ;;
+  ship)     TRACE=" " run_test ship     tb_top_ship         "$SIM/tb_top_ship.sv" "$SIM/i2c_slave_model.sv" "${TOP_FILES[@]}" \
+                              "${I2C_FILES[@]}" "${ATT_FILES[@]}" "${MOTOR_FILES[@]}" "${UART_FILES[@]}" "${FX_FILES[@]}" ;;
+  all)      for t in uart sensor cordic attitude motor xadc fsm dac dacmon fault wheel framer display top ship; do bash "$0" "$t"; done ;;
+  *)        echo "unknown test '$1' (uart sensor cordic attitude motor xadc fsm dac dacmon fault wheel framer display top ship all)"; exit 1 ;;
 esac

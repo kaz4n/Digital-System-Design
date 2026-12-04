@@ -278,3 +278,35 @@ ok    policy: wheel B disabled                     got     0.000 expected     0.
 --------------------------------------------
 PASS: whole system (83 frames ok)
 --------------------------------------------
+================================================ ship
+--- 1. shipped settings, cube flat, heading 30 deg
+ok    CRC errors                                       got     0.000 expected     0.000
+ok    frame period min (ms), 100 Hz                    got    10.000 expected    10.000
+ok    frame period max (ms), 100 Hz                    got    10.000 expected    10.000
+ok    status: mpu_ok                                   got     1.000 expected     1.000
+ok    status: mag_ok (QMC5883P at 0x2C)                got     1.000 expected     1.000
+ok    status: calibration finished                     got     0.000 expected     0.000
+ok    acc_roll (vertical mount remap)                  got     0.000 expected     0.000
+ok    acc_pitch                                        got     0.000 expected     0.000
+ok    roll (fused)                                     got     0.000 expected     0.000
+ok    pitch (fused)                                    got     0.000 expected     0.000
+ok    mag_yaw (90 deg mag + vertical mount)            got    29.984 expected    30.000
+ok    target_pitch = level reference                   got     0.000 expected     0.000
+ok    target_roll = level reference                    got     0.000 expected     0.000
+--- 2. pitch 10 deg: wheel A pushes back, wheel B quiet
+ok    pitch follows to 10                              got     9.969 expected    10.000
+ok    roll stays 0                                     got     0.000 expected     0.000
+ok    status: wheel A enabled                          got     1.000 expected     1.000
+ok    wheel A cmd = 16 * (target_pitch - pitch)        got  -160.000 expected  -159.500
+ok    wheel A cmd about -160                           got  -160.000 expected  -160.000
+ok    wheel B cmd ~ 0                                  got     0.000 expected     0.000
+--- 3. roll 10 deg, pitch 0: wheel B pushes back, wheel A quiet
+ok    roll follows to 10                               got     9.969 expected    10.000
+ok    pitch back to 0                                  got     0.023 expected     0.000
+ok    wheel B cmd = 16 * (target_roll - roll)          got  -160.000 expected  -159.500
+ok    wheel B cmd about -160                           got  -160.000 expected  -160.000
+ok    wheel A cmd ~ 0                                  got     0.000 expected     0.000
+ok    CRC errors over the whole run                    got     0.000 expected     0.000
+--------------------------------------------
+PASS: whole system with the shipped settings (360 frames ok)
+--------------------------------------------

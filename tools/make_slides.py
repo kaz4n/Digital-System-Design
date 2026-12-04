@@ -226,8 +226,8 @@ rows = [
     ("End-to-end latency", "< 10 ms", f"{LAT_MAX:.2f} ms max" if LAT_MAX else "PENDING", "JA4 strobe → ESP32 IRQ"),
     ("MQTT period", "≤ 1 s", f"{MQ_MAX:.0f} ms max" if MQ_MAX else "PENDING", "broker timestamps"),
     ("CRC-8 rejection", "corrupt frame rejected", "yes", "BTND/BTNL, tb_top, host injector"),
-    ("Hysteresis", "no chatter", "1 vs 130 toggles", "tb_fsm noise test"),
-    ("DAC waveform", "scope evidence", "Vpp 0.666 V, 1.022 s", "ADC scope view (2 ADCs) + ILA"),
+    ("Hysteresis", "no chatter", "1 vs 964 toggles", "tb_fsm noise test"),
+    ("DAC waveform", "scope evidence", "Vpp 0.676 V, 1.012 s", "ESP32 ADC at 10 kS/s + ILA"),
 ]
 tbl = s.shapes.add_table(len(rows), 4, Inches(0.9), Inches(1.95), Inches(7.4), Inches(4.2)).table
 tbl._tbl.tblPr.find(qn("a:tableStyleId")).text = TABLE_STYLE

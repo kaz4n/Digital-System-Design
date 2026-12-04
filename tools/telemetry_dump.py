@@ -21,10 +21,10 @@ BAUD = 460800          # FPGA UART (top_cubesat BAUD)
 LEN = 2 * N_WORDS
 NAMES = ["ax", "ay", "az", "temp", "gx", "gy", "gz", "mx", "my", "mz",
          "light", "roll", "pitch", "yaw", "acc_roll", "acc_pitch", "mag_yaw",
-         "target_roll", "target_yaw", "cmd_a", "cmd_b", "status", "frame_count",
+         "target_roll", "target_pitch", "cmd_a", "cmd_b", "status", "frame_count",
          "light_raw", "dac", "dac_meas", "xadc_rate", "dac_rate", "status2", "conv_rate", "inj_count"]
 Q97 = {"roll", "pitch", "yaw", "acc_roll", "acc_pitch", "mag_yaw",
-       "target_roll", "target_yaw"}  # Q9.7 degrees: divide by 128
+       "target_roll", "target_pitch"}  # Q9.7 degrees: divide by 128
 
 
 def checksum(payload):

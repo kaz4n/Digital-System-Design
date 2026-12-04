@@ -3,13 +3,13 @@
 A tour of each block, in the order data flows through them. Every block has its own testbench in `sim/`. Run `bash sim/run.sh <name>` and read the testbench next to the module.
 
 ```
-            I2C (100 kHz)                 200 Hz samples
- MPU6050 ─┐                ┌──────────────┐  ax..gz,mx..mz  ┌────────────────┐ roll,pitch,yaw ┌──────────────────┐ cmd_a/b ┌──────────┐
+            I2C (390 kHz)                 500 Hz samples
+ MPU6500 ─┐                ┌──────────────┐  ax..gz,mx..mz  ┌────────────────┐ roll,pitch,yaw ┌──────────────────┐ cmd_a/b ┌──────────┐
  QMC5883 ─┴── i2c_master ◄─┤ sensor_reader├───────────────►│ attitude_filter├──────────────►│attitude_controller├──── cmd_a/b go out in the telemetry
                             └──────────────┘                 │ (CORDIC + CF)  │                └──────────────────┘         └──────────┘
  LDR ── XADC ── light_sensor ─────────────────┐             └───────┬────────┘
                                                ▼                     ▼
-                                   telemetry_framer (50 Hz) ── uart_transmitter ── ESP32 ─┬─ Wi-Fi ── browser
+                                   telemetry_framer (100 Hz) ─ uart_transmitter ── ESP32 ─┬─ Wi-Fi ── browser
                                                                                           └─ PWM ── motor driver
 ```
 
@@ -32,9 +32,9 @@ Commands: `START`, `WRITE` (send 8 bits, read the ACK), `READ` (read 8 bits, sen
 ## 3. `sensor_reader`: the job list
 A state machine that strings commands together into transactions:
 - **Write a register:** `START, 0x68+W, reg, value, STOP`
-- **Read registers:** `START, 0x68+W, 0x3B, START, 0x68+R, 14 × READ, STOP`. The MPU6050 auto-increments the register number, so one read gets accel, temperature and gyro.
+- **Read registers:** `START, 0x68+W, 0x3B, START, 0x68+R, 14 × READ, STOP`. The MPU6500 (same register map as the MPU6050) auto-increments the register number, so one read gets accel, temperature and gyro.
 
-After reset it waits 100 ms, wakes the MPU6050 (it powers up asleep!), sets its low-pass filter, and configures the magnetometer. Then, 200 times a second, it reads 14 + 6 bytes and puts the bytes back together into 16-bit values. The MPU6050 is high-byte-first; the QMC5883L is low-byte-first. If a device doesn't ACK its address, `mpu_ok` / `mag_ok` goes low.
+After reset it waits 100 ms, wakes the MPU6500 (it powers up asleep!), sets its low-pass filter, and configures the magnetometer. Then, 500 times a second, it reads 14 + 6 bytes and puts the bytes back together into 16-bit values. The MPU is high-byte-first; the QMC5883L is low-byte-first. If a device doesn't ACK its address, `mpu_ok` / `mag_ok` goes low.
 
 ## 4. `cordic_atan2`: angles without a divider or multiplier
 To turn the accelerometer reading into an angle we need `atan2(y, x)`. CORDIC rotates the vector (x, y) towards the x axis in 16 smaller and smaller steps. Step *i* rotates by ±atan(2⁻ⁱ) degrees, and that rotation only needs **shifts and adds**:
@@ -60,10 +60,10 @@ The complementary filter keeps the best of both:
 
 ```
 pred  = angle + rate × dt                 (follow the gyro)
-angle = pred + (acc_angle − pred) / 64    (slowly pull towards the accelerometer)
+angle = pred + (acc_angle − pred) / 128   (slowly pull towards the accelerometer)
 ```
 
-Dividing by 64 is `>>> 6`, so no divider is needed. Each sample corrects 1/64 of the error: with 200 samples/s that is a time constant of about 0.3 s.
+Dividing by 128 is `>>> 7` (K_ACC = 7), so no divider is needed. Each sample corrects 1/128 of the error: with 500 samples/s that is a time constant of about 0.26 s.
 
 **Fixed-point formats** (this is where your modules are used):
 
@@ -71,7 +71,7 @@ Dividing by 64 is `>>> 6`, so no divider is needed. Each sample corrects 1/64 of
 |---|---|---|
 | raw sensor | Q16.0 (int16) | what the chip gives |
 | angles inside | **Q16.16** (32-bit) | the gyro adds tiny steps (0.00004° per gyro count per sample) that would vanish in fewer fraction bits |
-| `rate × dt` | `fp_mult`: Q17.0 × UQ(−14).32 → Q16.16 | dt/131 = 3.8·10⁻⁵ needs 32 fraction bits to be accurate |
+| `rate × dt` | `fp_mult`: Q17.0 × UQ(−14).32 → Q16.16 | dt/131 = 1.5·10⁻⁵ (dt = 2 ms) needs 32 fraction bits to be accurate |
 | telemetry angles | **Q9.7** (16-bit) via `fixed_point_converter` | ±256° range, 0.008° steps, half the bytes; round-half-even + saturation from your converter |
 
 **Gyro calibration:** after reset, 256 samples are averaged with the cube still. That average is the gyro's bias (its reading when not moving), and it is subtracted from then on. Angles also wrap to ±180°, so yaw can go round and round.
@@ -86,7 +86,7 @@ cmd = Kp·err − Kd·rate     (limited to ±4095)
 
 Both multiplications use your `fp_mult` with saturation. Gains come from switches, so you can tune without rebuilding.
 
-**The motors hang off the ESP32, not the FPGA.** `cmd_a` / `cmd_b` (and the "wheel enabled" status bits) go out in every telemetry frame, 50 times a second. The motor driver is an L9110S, which has two inputs per motor and no enable pin. The ESP32 puts a 20 kHz PWM with duty |cmd| / 4 on input IA when cmd > 0, or on IB when cmd < 0, and holds the other input low. If no good frame arrives for 200 ms it stops both wheels, so unplugging or reprogramming the FPGA can't leave a wheel running. 50 Hz is plenty for a reaction wheel: the wheel and the cube react far slower than 20 ms.
+**The motors hang off the ESP32, not the FPGA.** `cmd_a` / `cmd_b` (and the "wheel enabled" status bits) go out in every telemetry frame, 100 times a second. The motor driver is an L9110S, which has two inputs per motor and no enable pin. The ESP32 puts a 2 kHz PWM (the L9110S is too slow for 20 kHz) on input IA when cmd > 0, or on IB when cmd < 0, and holds the other input low. The duty is 60 % … 80 % for |cmd| = 40 … 4095 (the geared motors need about 60 % to start; below 40 counts the wheel is off). If no good frame arrives for 200 ms it stops both wheels, so unplugging or reprogramming the FPGA can't leave a wheel running. 100 Hz is plenty for a reaction wheel: the wheel and the cube react far slower than 10 ms.
 
 ## 7. XADC path, moving average and the FSMs
 The Artix-7 has a 12-bit, 1 MSPS ADC built in, instantiated directly (no wizard). In Verilator simulation a stub produces the conversion stream.
@@ -111,13 +111,13 @@ The Artix-7 has a 12-bit, 1 MSPS ADC built in, instantiated directly (no wizard)
 **SW12** adds a +50 °/s bias to the gyro x reading inside the FPGA (a "gyro bias jump"). The fused roll drifts until the complementary filter balances it at about 50 °/s × 0.32 s ≈ 16° away from the accelerometer roll, so ACC_DISAGREE is raised after 0.2 s and the wheels stop. Switch it off and the flag clears.
 
 ## 8. `telemetry_framer`
-At 50 Hz it copies all 31 values (so they can't change halfway through a frame) and sends `AA 55 LEN payload CRC8` through the UART. CRC-8 uses polynomial 0x07 over LEN + payload. BTND / BTNL corrupt the next frame on purpose (fault injection). The format is in [telemetry_frame.md](telemetry_frame.md).
+At 100 Hz it copies all 31 values (so they can't change halfway through a frame) and sends `AA 55 LEN payload CRC8` through the UART. CRC-8 uses polynomial 0x07 over LEN + payload. BTND / BTNL corrupt the next frame on purpose (fault injection). The format is in [telemetry_frame.md](telemetry_frame.md).
 
 ## 9. `cubesat_core` / `top_cubesat`
 `cubesat_core` wires everything together and adds:
 - input synchronisers for the switches and buttons
 - the target register (set by BTNC, and automatically when calibration ends)
-- motor safety: commands are 0 (and the enable bits clear) while calibrating or if the MPU6050 isn't answering
+- motor safety: commands are 0 (and the enable bits clear) while calibrating or if the MPU6500 isn't answering
 - LEDs
 
 `top_cubesat` only adds the pins: tri-state I2C, reset synchroniser, and the copy of the UART to the USB port. There are no motor pins on the FPGA.
@@ -129,4 +129,4 @@ These are self-contained and have a testbench waiting:
 - **UART receiver on the FPGA**, so the dashboard can send a target angle or gains (extend `telemetry_frame.md` with a command frame).
 - **Accelerometer trust:** skip the accelerometer correction when |a| is far from 1 g, i.e. while the cube is being shaken.
 - **Tilt-compensated heading:** rotate (mx, my, mz) by roll/pitch before the yaw `atan2`, using a second CORDIC in rotation mode.
-- **Pipelined CORDIC** (one result per clock) instead of the iterative one. Good practice, even though it isn't needed at 200 Hz.
+- **Pipelined CORDIC** (one result per clock) instead of the iterative one. Good practice, even though it isn't needed at 500 Hz.

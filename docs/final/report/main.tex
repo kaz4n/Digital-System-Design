@@ -56,7 +56,7 @@ runs two hysteresis FSMs and a PD controller for two reaction wheels, drives a 1
 protected frame to an Arduino Nano ESP32. The ESP32 parses the frames in its own task, publishes MQTT, serves a
 web dashboard and drives the wheels. The light sensor works as the sun sensor of the satellite: the ESP32 times
 sunrise and sunset and shows where the satellite is in its orbit. All \TbN{} testbenches pass and the design meets
-timing at 25~MHz with \WNS~ns slack. On the board we measured 1000 XADC samples per second, 1000 DAC updates per
+timing: the 25~MHz system clock has \WNSsys~ns setup slack over \EPsys{} paths. On the board we measured 1000 XADC samples per second, 1000 DAC updates per
 second, \LossLost{} lost frames out of \LossN{}, an end-to-end latency of \LatMax~ms at most and an MQTT publish period
 of \MqttMean~ms (at most \MqttPubMax~ms on the ESP32 clock).
 
@@ -203,7 +203,7 @@ A step settles in exactly 16 samples (16~ms). For white noise the variance drops
 One two-state module serves twice. SUN/ECLIPSE switches to SUN above 500 and back to ECLIPSE below 250, with a
 100~ms dwell, on the filtered light. The tilt alarm switches on above 20\textdegree{} and off below 15\textdegree.
 The comparisons are strict, so on an integer ramp the switch happens at 501 and 249. In tb\_fsm a single
-comparator toggles 130 times on noisy data and the FSM once. On the board, covering the LDR by hand gave five clean
+comparator toggles 964 times on noisy data and the FSM once. On the board, covering the LDR by hand gave five clean
 transitions with none closer than 0.5~s.
 \fig[0.9\linewidth]{fsm_hysteresis.png}{tb\_fsm: single comparator against the hysteresis FSM on the same noisy input.}
 \fig[0.85\linewidth]{ldr_cover.png}{Board test: LDR covered by hand, raw and filtered light, SUN/ECLIPSE state.}
@@ -364,7 +364,8 @@ tb\_dac & DA2 step, ramp, out-of-range values; DAC121S101 receiver model, setup,
 tb\_fault, tb\_dacmon & fault scenarios; flag timing in samples, hysteresis\\
 tb\_framer & two frames and both injections; CRC against a Python reference\\
 tb\_wheel\_loop & RTL PD controller in closed loop with a cube, wheel and motor model; overshoot and settling\\
-tb\_display, tb\_top & 7-segment values; whole design with I\textsuperscript{2}C models, decoded like the ESP32\\\bottomrule
+tb\_display, tb\_top & 7-segment values; whole design with I\textsuperscript{2}C models, decoded like the ESP32\\
+tb\_top\_ship & whole design with the board's parameters (25~MHz, 460800~baud, 390~kHz I\textsuperscript{2}C, 500/100~Hz, QMC5883P, vertical mount): 10.000~ms frame period, CRC, angles after the axis remap, wheel~A on pitch and wheel~B on roll\\\bottomrule
 \end{tabularx}\end{table}
 
 \begin{figure}[H]\centering
@@ -388,7 +389,10 @@ CSV in batch mode.
 \caption{ILA on the board: a complete I\textsuperscript{2}C transaction with the real sensors.}\label{fig:ilai2c}\end{figure}
 \fig[0.85\linewidth]{ila_da2_pwm.png}{ILA on the board: DA2 frame, PWM period 163.84~\textmu s, sample\_valid every 1000.0~\textmu s.}
 
-\textbf{Implementation.} Vivado 2025.2, xc7a100tcsg324-1 at 25~MHz: WNS = +\WNS~ns, no critical warnings,
+\textbf{Implementation.} Vivado 2025.2, xc7a100tcsg324-1. The 25~MHz system clock comes from a 2-bit divider on the
+100~MHz input through a BUFG and is declared with \texttt{create\_generated\_clock}, so all \EPsys{} paths in it are
+timed: setup slack +\WNSsys~ns, hold slack +\WHSsys~ns. The worst slack over all clocks is +\WNS~ns (the divider
+itself at 100~MHz). No critical warnings,
 \LUT{} LUTs, \FF{} flip-flops, \DSP{} DSP slices, no block RAM.
 
 % ------------------------------------------------------------------ 10
@@ -403,7 +407,7 @@ UART reliability & $<0.1\%$ loss & frame counter on two receivers, \LossSec~s & 
 End-to-end latency & $<10$~ms & strobe at the IMU sample to ESP32 frame check & median \LatMed~ms, max \LatMax~ms (\LatNN{} frames)\\
 MQTT period & $\le 1$~s & ESP32 publish time and broker receipt time & \MqttN{} messages, 0 missing; publish max \MqttPubMax~ms; at the broker mean \MqttMean~ms, \MqttGaps{} gaps $>1$~s (max \MqttMax~ms, Wi-Fi)\\
 CRC-8 & corrupt frame rejected & BTND/BTNL, testbenches, host injector & 19/19 on the board, all scenarios pass\\
-Hysteresis & no chatter & tb\_fsm, LDR cover test & 1 against 130 toggles; 5 clean transitions\\
+Hysteresis & no chatter & tb\_fsm, LDR cover test & 1 against 964 toggles; 5 clean transitions\\
 DAC waveform & scope evidence & ESP32 ADC at 10~kS/s, XADC loop-back, ILA & Vpp \BurstVpp~mV, period \BurstPer~s\\\bottomrule
 \end{tabularx}\end{table}
 
@@ -429,7 +433,7 @@ Filter gain $K$ & 6 & 7 & keeps the filter time constant near 0.3~s\\
 UART baud & 115200 & 460800 & 0.5\% divider error; ESP32 and FTDI both support it\\
 Frame rate & 50~Hz & 100~Hz & 66 bytes take 1.43~ms, 14\% of the link\\
 Latency (max) & 7.44~ms & \LatMax~ms & measured with the same strobe method\\
-Timing slack & +8.19~ns & +\WNS~ns & same 25~MHz clock\\\bottomrule
+Worst slack (all clocks) & +8.19~ns & +\WNS~ns & same 25~MHz clock\\\bottomrule
 \end{tabularx}\end{table}
 
 % ------------------------------------------------------------------ 12

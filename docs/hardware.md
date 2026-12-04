@@ -1,6 +1,6 @@
 # Hardware: wiring and bring-up
 
-All logic levels are **3.3 V**: Nexys A7 Pmods, MPU6050/magnetometer breakouts and the Arduino Nano ESP32 connect directly. **Connect all the GNDs together.**
+All logic levels are **3.3 V**: Nexys A7 Pmods, MPU6500/magnetometer breakouts and the Arduino Nano ESP32 connect directly. **Connect all the GNDs together.**
 
 ## Pmod JA: communication
 
@@ -9,20 +9,20 @@ Pmod pin numbering (looking at the connector): top row `1 2 3 4 GND 3V3`, bottom
 | JA pin | FPGA pin | Signal | Goes to |
 |---|---|---|---|
 | 1 | C17 | UART TX | Arduino Nano ESP32 **D0** (RX0) |
-| 2 | D18 | I2C SDA | MPU6050 SDA **and** magnetometer SDA |
-| 3 | E18 | I2C SCL | MPU6050 SCL **and** magnetometer SCL |
+| 2 | D18 | I2C SDA | MPU6500 SDA **and** magnetometer SDA |
+| 3 | E18 | I2C SCL | MPU6500 SCL **and** magnetometer SCL |
 | 5 | GND | GND | sensors GND, Arduino GND |
 | 6 | 3V3 | 3.3 V | sensors VCC (both breakouts accept 3.3 V) |
 
-- Both sensors share the same two I2C wires (it's a bus: MPU6050 is address 0x68, QMC5883L 0x0D, HMC5883L 0x1E).
+- Both sensors share the same two I2C wires (it's a bus: MPU6500 at 0x68, QMC5883P at 0x2C; the design also supports QMC5883L 0x0D and HMC5883L 0x1E). The bus runs at 390 kHz (fast mode).
 - The breakout boards already have 4.7–10 kΩ pull-up resistors on SCL/SDA. If yours doesn't, add 4.7 kΩ from each line to 3.3 V.
 - **Our board is really an MPU6500** (WHO_AM_I = 0x70, not 0x68). Same address 0x68 and same raw register layout, so the design works unchanged; only the temperature formula differs: °C = temp / 333.87 + 21.
 - **Bring-up note:** with all modules on the bus, nothing answered (no ACK at any address, though the pull-ups were there). With the MPU alone on JA2/JA3 it works. Add the magnetometer back on its own and re-check before connecting anything else.
-- MPU6050 **AD0 pin → GND** (or leave it open, most boards pull it down) → address 0x68.
+- MPU **AD0 pin → GND** (or leave it open, most boards pull it down) → address 0x68.
 - **Our magnetometer is a QMC5883P** (it answers at address **0x2C**, found with `diag/i2c_scan.sv`). That is `MAG_TYPE = 2`, now the default in [top/top_cubesat.sv](../top/top_cubesat.sv).
 - **Sensor orientation on our breadboard** (seen from above, row 1 at the top, both with their pins on the right): MPU X → left, Y → down; magnetometer X → up, Y → left; both Z up. The magnetometer is turned 90° relative to the MPU, so `top_cubesat` sets `MAG_ROT90 = 1` and the core turns its X/Y into the MPU's axes before computing the heading. If you remount a sensor, update this.
 - **Magnetometer chip:** read the markings on the little chip. "DA 5883" / "QMC5883L" → `MAG_TYPE = 0` (default). "L883" / "HMC5883L" → set `MAG_TYPE = 1` in [top/top_cubesat.sv](../top/top_cubesat.sv).
-- Mount the magnetometer with **its X/Y axes pointing the same way as the MPU6050's X/Y** (the arrows printed on the boards). Keep it a few cm away from the motors: their magnets disturb it.
+- Mount the magnetometer with **its X/Y axes pointing the same way as the MPU's X/Y** (the arrows printed on the boards). Keep it a few cm away from the motors: their magnets disturb it.
 
 ## Motor driver: L9110S on the Arduino Nano ESP32
 
@@ -32,8 +32,8 @@ Driver: **L9110S** dual H-bridge module. It has no enable pin: each motor has tw
 
 | Nano pin | L9110S pin | Meaning |
 |---|---|---|
-| D9 | A-IA (A-1A) | wheel A (yaw), forward PWM |
-| D8 | A-IB (A-1B) | wheel A (yaw), backward PWM |
+| D9 | A-IA (A-1A) | wheel A (pitch), forward PWM |
+| D8 | A-IB (A-1B) | wheel A (pitch), backward PWM |
 | D4 | B-IA (B-1A) | wheel B (roll), forward PWM |
 | D5 | B-IB (B-1B) | wheel B (roll), backward PWM |
 | GND | GND | common ground |
@@ -47,13 +47,13 @@ Motor A's two wires go to the module's motor A screw terminal, motor B's to moto
 | 0 | PWM | backward |
 | 0 | 0 | coast (off) |
 
-- **Our setup:** a USB-C source feeding a small 5 V module; its + goes to the L9110S VCC only, its − to the L9110S GND and the Nano GND. The Nano itself is powered from its own USB-C (its VIN pin expects more than 5 V, so do not feed the 5 V module into VIN). The firmware caps the duty at 70 % and lifts every command above a small deadband to at least 45 % so the geared TT motors actually start (26 % did not move them).
-- Serial command `M` on the bridge firmware runs a motor self-test: A forward, A back, B forward, B back, 1.5 s each at 60 %.
+- **Our setup:** a USB-C source feeding a small 5 V module; its + goes to the L9110S VCC only, its − to the L9110S GND and the Nano GND. The Nano itself is powered from its own USB-C (its VIN pin expects more than 5 V, so do not feed the 5 V module into VIN). The firmware uses a 2 kHz PWM (the L9110S switches too slowly for 20 kHz: the motors started once and then stalled), caps the duty at 80 % and lifts every command above a small deadband to at least 60 % so the geared TT motors start every time (26 % and 45 % did not start them in the cube).
+- Serial command `M` on the bridge firmware runs a motor self-test: A forward, A back, B forward, B back, 1.5 s each at 80 %.
 - The L9110S uses **one VCC for both logic and motors**: in general connect it to the motor supply (2.5–12 V, e.g. 2 AA/1 Li-ion cell for small 3–6 V motors). Never power the motors from the Nexys or the Nano. Battery minus, module GND, Nano GND and Nexys GND all connected together. 3.3 V inputs from the Nano are enough to switch it.
 - Each channel handles about **0.8 A** continuous. Small reaction-wheel motors are fine; a stalled big motor can overheat it.
 - If a wheel spins the wrong way, either swap its two motor wires or use the invert switch (SW2 for A, SW3 for B).
 - The ESP32 stops both wheels if no good telemetry frame arrives for 200 ms, and only drives a wheel while its enable switch (SW0/SW1) is on and the sensors are OK.
-- **Wheel A** controls **yaw** (spin about the vertical z axis); its axle should be parallel to the MPU6050's Z axis. **Wheel B** controls **roll** (about X); axle parallel to the MPU6050's X axis.
+- The wheels **level the cube**. **Wheel A** controls **pitch** (tilt about the cube's Y axis): axle horizontal, parallel to Y. **Wheel B** controls **roll** (tilt about X): axle horizontal, parallel to X. Yaw is free. The reference is the attitude when the gyro calibration ends, so calibrate (BTNU) with the cube flat.
 
 ## JXADC: light sensor (LDR)
 
@@ -125,9 +125,9 @@ JA4 (latency strobe) ───────────────────�
 |---|---|
 | CPU RESET (red) | reset everything; gyro calibration starts again |
 | **BTNU** | recalibrate gyro: keep the cube still for ~1.3 s (LED3 on while calibrating) |
-| **BTNC** | "hold this attitude": target = current yaw and roll |
+| **BTNC** | level reference = current pitch and roll |
 | **BTNR** | next DAC source (roll, light, wheel A, triangle) |
-| SW0 / SW1 | enable wheel A (yaw) / wheel B (roll) |
+| SW0 / SW1 | enable wheel A (pitch) / wheel B (roll) |
 | SW2 / SW3 | invert wheel A / wheel B direction |
 | SW7..SW4 | Kp = value × 16 PWM counts per degree (e.g. 0100 → 64) |
 | SW11..SW8 | Kd = value × 4 PWM counts per °/s (e.g. 0010 → 8) |
@@ -135,7 +135,7 @@ JA4 (latency strobe) ───────────────────�
 | LED | Meaning |
 |---|---|
 | LED0 | heartbeat (design is running) |
-| LED1 | MPU6050 OK |
+| LED1 | MPU6500 OK |
 | LED2 | magnetometer OK |
 | LED3 | calibrating gyro |
 | LED4 / LED5 | wheel A / wheel B is being driven |

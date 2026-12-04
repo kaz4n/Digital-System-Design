@@ -1,104 +1,120 @@
-# FPGA CubeSat Attitude Demo
+# FPGA CubeSat Attitude Platform (CCEN408 Fall 2026)
 
-A small CubeSat demo on a **Nexys A7** FPGA:
-- reads an **MPU6050** IMU and a **magnetometer** over I²C
-- reads a **light sensor (LDR)** with the FPGA's built-in ADC (XADC)
-- estimates **roll / pitch / yaw** with a fixed-point complementary filter
-- computes **two reaction-wheel commands** with a PD controller, to hold an orientation
-- streams everything over UART to an **Arduino Nano ESP32**, which drives the **motor driver** from those commands and serves a live **web dashboard** over Wi-Fi
+A small CubeSat demonstrator on a **Nexys A7-100T** FPGA:
+- reads an **MPU6500** IMU and a **QMC5883P** magnetometer over I²C (our own controller, 390 kHz)
+- reads an **LDR sun sensor** with the XADC (VAUX3) at 1000 samples/s, moving average, SUN/ECLIPSE hysteresis FSM
+- estimates **roll / pitch / yaw** with a fixed-point CORDIC + complementary filter at 500 Hz
+- drives an analog output (**PWM DAC** on JB1 + RC filter, Pmod DA2 driver on JC) and reads it back on VAUX10
+- cross-checks the sensors (fault monitor), computes **two reaction-wheel commands** (PD) that level the cube
+- sends a 66-byte CRC-8 frame at **100 Hz over UART 460800** to an **Arduino Nano ESP32**, which publishes **MQTT** JSON at 2 Hz,
+  serves a **web dashboard**, and drives the **L9110S** motor driver from the FPGA's commands
 
 ```
- MPU6050 ─┐ I2C                                               UART 115200             Wi-Fi
- QMC5883 ─┴──► ┌──────── Nexys A7 (Artix-7) ────────┐  telemetry + wheel cmds  ┌────────────┐ ─────► browser
- LDR ─────────►│ sensors → CORDIC + compl. filter   │ ────────────────────────►│ Nano ESP32 │       (3D cube, charts)
-               │        → PD controller (cmd_a/b)   │                          │ web server │
-               └────────────────────────────────────┘                          │ PWM ───────┼──► motor driver ──► 2 reaction wheels
-                                                                               └────────────┘
+ MPU6500 ──┐ I2C 390 kHz                                     UART 460800, 100 Hz         Wi-Fi
+ QMC5883P ─┴─► ┌──────── Nexys A7 (Artix-7, 25 MHz) ───────┐  66-byte CRC-8 frames  ┌────────────┐ ──► MQTT broker
+ LDR ─ XADC ──►│ filter → FSMs → PD control → DAC, framer   │ ─────────────────────► │ Nano ESP32 │ ──► web dashboard
+ DAC loop-back◄┤ PWM DAC (JB1) / Pmod DA2 (JC)              │                        │ PWM ───────┼──► L9110S ─► 2 wheels
+               └────────────────────────────────────────────┘                        └────────────┘
 ```
-Only the sensors are wired to the FPGA. The FPGA does all the maths, including the controller, and the ESP32 just turns the commands into PWM.
+Only the sensors are wired to the FPGA. The FPGA does all the maths, including the controller; the ESP32 turns the
+commands into PWM and handles the network.
+
+The report is `docs/final/report/main.tex` (PDF: `docs/final/CCEN408_Report.pdf`), the slides `docs/final/CCEN408_Presentation.pptx`.
 
 ## Folders
 
 | Folder | Contents |
 |---|---|
 | `fixed point/` | fixed-point converter, multiplier, add/sub, shift (used by the filter and controller) |
-| `UART Controller/` | baud generator, UART transmitter, `uart_transmitter` wrapper |
-| `I2C/` | `i2c_master` (byte level), `sensor_reader` (MPU6050 + magnetometer) |
-| `XADC/` | `xadc_reader` (XADC sequencer: VAUX3 LDR + VAUX10 DAC loopback), `light_sensor` (1 kHz `sample_valid`, moving average) |
+| `UART Controller/` | baud generator, UART transmitter |
+| `I2C/` | `i2c_master` (byte level), `sensor_reader` (MPU6500 + magnetometer, NACK/timeout handling) |
+| `XADC/` | `xadc_reader` (sequencer: VAUX3 LDR + VAUX10 DAC loop-back), `light_sensor` (1 kHz `sample_valid`, moving average) |
 | `Filter/` | `moving_average` (16-sample running sum) |
 | `Control/` | `hysteresis_fsm` (sun/eclipse, tilt alarm), `debounce`, `rate_counter` |
-| `DAC/` | `pwm_dac` (JB1), `da2_driver` (Pmod DA2 SPI on JC), `dac_source` (source mux + 1 Hz triangle) |
-| `Attitude/` | `cordic_atan2`, `attitude_filter` (complementary filter) |
-| `Motor/` | `attitude_controller` (PD controller; its commands go to the ESP32 in the telemetry) |
-| `Telemetry/` | `telemetry_framer` (frame format in [docs/telemetry_frame.md](docs/telemetry_frame.md)) |
-| `top/` | `top_cubesat` + `cubesat_core` (full design), `top_step1` (UART link test) |
+| `DAC/` | `pwm_dac` (JB1), `da2_driver` (Pmod DA2 SPI on JC), `dac_source`, `dac_monitor` (loop-back check) |
+| `Attitude/` | `cordic_atan2`, `attitude_filter` (complementary filter), `fault_monitor` |
+| `Motor/` | `attitude_controller` (PD: wheel A = pitch, wheel B = roll) |
+| `Telemetry/` | `telemetry_framer` (CRC-8, fault injection; format in [docs/telemetry_frame.md](docs/telemetry_frame.md)) |
+| `Display/` | 7-segment display |
+| `top/` | `top_cubesat` (pins, 25 MHz clock) + `cubesat_core` (whole design), `top_step1` (UART link test) |
 | `constraints/` | Nexys A7 pin files |
-| `sim/` | testbenches, I2C device model, `run.sh`, `synth_check.sh` |
-| `vivado/` | `build.tcl`: command-line bitstream build |
-| `arduino/` | `cubesat_telemetry` (bridge + dashboard), `step1_uart_rx` (link test) |
-| `docs/` | [how it works](docs/how_it_works.md), [hardware & wiring](docs/hardware.md), [step 1](docs/step1_uart_link.md), [frame format](docs/telemetry_frame.md), [Linux hand-off prompt](docs/linux_handoff_prompt.md) |
+| `sim/` | 15 self-checking testbenches, I²C device model, `run.sh` |
+| `vivado/` | `build.tcl` (bitstream), `build_ila.tcl` / `ila_capture.tcl` (debug build) |
+| `arduino/` | `cubesat_telemetry` (bridge, MQTT, dashboard, motors), `step1_uart_rx` (link test) |
+| `tools/` | test harnesses (loss, latency, MQTT, fault injection, scope), figure and report generators |
+| `docs/` | [how it works](docs/how_it_works.md), [hardware & wiring](docs/hardware.md), [frame format](docs/telemetry_frame.md), [MQTT](docs/mqtt.md), [scope checklist](docs/scope_checklist.md), [AI-use record](docs/ai_use_log.md), `evidence/` (all logs and figures) |
 
-## Quick start
+## Quick start (Ubuntu)
 
-**1. Simulate (Ubuntu or WSL, needs Verilator ≥ 5, e.g. the oss-cad-suite release in ~/tools):**
+**1. Simulate** (Verilator ≥ 5, e.g. the oss-cad-suite release unpacked in `~/tools`):
 ```bash
-bash sim/run.sh all        # 11 testbenches, each prints PASS/FAIL
-bash sim/run.sh top        # just the whole-system test (~1 min)
-bash sim/synth_check.sh    # optional: Yosys synthesis + resource count
+export PATH=$HOME/tools/oss-cad-suite/bin:$PATH
+bash sim/run.sh all        # 15 testbenches, each prints PASS/FAIL
+bash sim/run.sh top        # only the whole-system test
 ```
 
-**2. Build the bitstream (Vivado):**
+**2. Build and program the FPGA** (Vivado 2025.2, Nexys A7-100T):
 ```bash
-vivado -mode batch -source vivado/build.tcl                     # Nexys A7-100T
-vivado -mode batch -source vivado/build.tcl -tclargs cubesat xc7a50ticsg324-1L   # -50T
+vivado -mode batch -source vivado/build.tcl
+# bitstream: vivado/build_cubesat/cubesat.runs/impl_1/top_cubesat.bit  -> program with Hardware Manager
 ```
-Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesat.bit`.
 
-**3. Wire it up:** see [docs/hardware.md](docs/hardware.md). In short:
-- JA1 → ESP32 D0
-- JA2/JA3 → I²C SDA/SCL
-- Nano ESP32 D9/D8 (wheel A) and D4/D5 (wheel B) → L9110S motor driver
-- JXADC1 → LDR divider (15 kΩ + LDR + 10 kΩ from the JXADC 3V3; never 5 V)
+**3. Wire it up:** [docs/hardware.md](docs/hardware.md). In short: JA1 → ESP32 D0, JA4 → ESP32 D2, GND ↔ GND;
+JA2/JA3 → I²C SDA/SCL; JXADC → LDR divider and DAC loop-back (never above 1 V); ESP32 D9/D8 (wheel A) and D4/D5
+(wheel B) → L9110S, motor supply 5 V from a separate USB module with common ground.
 
-**4. ESP32:**
-- Open `arduino/cubesat_telemetry/cubesat_telemetry.ino` in the Arduino IDE, board "Arduino Nano ESP32", and upload. It also drives the motors (stops them if the FPGA goes silent for 200 ms).
-- Libraries: `arduino-cli lib install PubSubClient`. Copy `secrets.example.h` to `secrets.h` (git-ignored) with your Wi-Fi and the broker IP.
-- MQTT broker on the laptop: see [docs/mqtt.md](docs/mqtt.md). Topic `ccen408/cubesat/telemetry`.
-- Dashboard: the ESP32's IP (Serial Monitor), or join **CubeSat-FPGA** (password `cubesat123`) and open **http://192.168.4.1**.
+**4. Broker and ESP32:**
+```bash
+# broker on the laptop (Docker, no sudo): see docs/mqtt.md
+docker run -d --name ccen408-mqtt -p 1883:1883 -v ~/mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro eclipse-mosquitto:2
+# firmware (arduino-cli, board core arduino:esp32 2.0.18)
+arduino-cli lib install PubSubClient
+cp arduino/cubesat_telemetry/secrets.example.h arduino/cubesat_telemetry/secrets.h   # Wi-Fi (2.4 GHz) + laptop IP
+arduino-cli compile --fqbn arduino:esp32:nano_nora arduino/cubesat_telemetry
+arduino-cli upload  --fqbn arduino:esp32:nano_nora -p /dev/ttyACM0 arduino/cubesat_telemetry
+```
+Dashboard: the ESP32's IP (printed on its USB serial), or join **CubeSat-FPGA** (password `cubesat123`) and open
+**http://192.168.4.1**. Without hardware, open `arduino/cubesat_telemetry/dashboard.html` from disk (demo data).
 
-**Dashboard without hardware:** open `arduino/cubesat_telemetry/dashboard.html` straight from disk and it runs on demo data. After editing it, run `python3 make_dashboard_h.py` to regenerate `dashboard.h`.
+**5. Reproduce the basic test** (Python 3 with `pip install pyserial paho-mqtt matplotlib`):
+```bash
+python3 tools/telemetry_dump.py                      # decoded frames from the FPGA (USB-UART /dev/ttyUSB1)
+python3 tools/loss_test.py --seconds 30 --tag mytest # frame loss on ESP32 and laptop -> docs/evidence/mytest_*
+python3 tools/mqtt_logger.py --seconds 120           # MQTT period at the broker
+python3 tools/fault_inject.py                        # 10 corrupted-frame scenarios against the ESP32 parser code
+```
+Then cover the LDR (ECLIPSE), tilt the cube (DAC and wheels follow), press BTND/BTNL (CRC/sync errors counted and
+dropped) and flip SW12 (ACC DISAGREE, wheels off): every change shows on the dashboard and in MQTT.
 
 ## Board controls
 
 | | |
 |---|---|
-| BTNU | recalibrate gyro (hold the cube still ~1.3 s) |
-| BTNC | hold current attitude (sets the target) |
+| BTNU | recalibrate gyro and set the level reference (cube still and flat ~1.3 s) |
+| BTNC | level reference = current attitude |
 | BTNR | next DAC source: roll / light / wheel A / 1 Hz triangle |
-| SW0 / SW1 | wheel A (yaw) / wheel B (roll) on |
+| BTND / BTNL | inject one CRC error / one sync error into the next frame |
+| SW0 / SW1 | wheel A (pitch) / wheel B (roll) on |
 | SW2 / SW3 | invert wheel A / B |
 | SW7..4 | Kp (×16 per degree) |
 | SW11..8 | Kd (×4 per °/s) |
-| SW15..13 | 7-segment display: 000 roll `r`, 001 pitch `P`, 010 yaw `Y`, 011 light `L`, 100 wheel A `A`, 101 wheel B `b`, 110 target roll `t`, 111 compass `C` (angles in degrees, 0.1 steps) |
+| SW12 | inject a 50 °/s gyro bias (sensor-fusion fault test) |
+| SW15..13 | 7-segment display: 000 roll `r`, 001 pitch `P`, 010 yaw `Y`, 011 light `L`, 100 wheel A `A`, 101 wheel B `b`, 110 target roll `t`, 111 compass `C` |
 | LED0 heartbeat · LED1 MPU ok · LED2 mag ok · LED3 calibrating · LED4/5 wheels · LED6 SUN · LED7 tilt alarm · LED15..8 light | |
 
 ## What has been verified
 
-All numbers come from logs in `docs/evidence/` made by the scripts in `tools/` (report: `docs/final/CCEN408_Report.docx`).
+All numbers come from logs in `docs/evidence/` made by the scripts in `tools/`.
 
 | | Status |
 |---|---|
-| Simulation | 13 self-checking testbenches PASS (`bash sim/run.sh all`, Verilator 5.055): UART, I²C reader, CORDIC, filter, PD controller, XADC path, FSMs, DAC (DA2 timing + PWM), fault monitor, CRC-8 framer, display, whole system |
-| Vivado 2025.2 build | A7-100T, 25 MHz, WNS +8.16 ns, 0 critical warnings, 4.4k LUT / 2.5k FF / 18 DSP |
-| XADC | 1000 samples/s (`sample_valid`, FPGA counter + ILA 1000.0 µs), 18 601 conversions/s per channel |
-| DAC | 1000 updates/s, PWM 6.10 kHz; loop-back on VAUX10 and ESP32 ADC agree within 3.6 % |
-| UART / CRC-8 | 0 lost frames out of 10 509 (two receivers); BTND/BTNL injection rejected; 10 host fault scenarios PASS |
-| Latency | IMU sample → ESP32 frame checked: 7.32 ms median, 7.44 ms max (2002 frames) |
-| MQTT | 2 Hz JSON: 242 messages, none missing, publish interval 500 ms (max 501 ms); 2 broker gaps > 1 s from Wi-Fi bunching |
-| Fault detection | SW12 gyro-bias injection on the board: ACC_DISAGREE after 0.5 s, wheel off, recovers; analog-vs-digital DAC loop-back check (DAC_FAULT) |
-| Sun sensor | LDR → SUN/ECLIPSE FSM; the ESP32 times sunrises/sunsets and shows the orbit position on the dashboard and in MQTT |
-| Dashboard | live on the board (`docs/evidence/dashboard_live.png`) |
-| Reaction wheels | both driven with the restoring sign (100 % of frames), 45–70 % duty with friction compensation, watchdog stop on JA1 pull |
-| Scope evidence | ADC-based scope view (ESP32 ADC + XADC loop-back) and ILA at 25 MS/s; optional bench-scope photos per `docs/scope_checklist.md` |
-
-Defaults (easy to change): **QMC5883P** magnetometer (`MAG_TYPE = 2`, mounted 90° to the MPU: `MAG_ROT90`), an **L9110S** motor driver on the ESP32, wheel A = yaw axis, wheel B = roll axis.
+| Simulation | 15 self-checking testbenches PASS (`bash sim/run.sh all`, Verilator 5.055), log in `docs/evidence/build/testbench_results.txt` |
+| Vivado 2025.2 build | 25 MHz system clock (generated clock, 7176 paths): setup slack +12.10 ns, hold +0.03 ns; 4.5k LUT / 2.5k FF / 19 DSP / 0 BRAM |
+| XADC | 1000 samples/s (`sample_valid`, FPGA counter + ILA 1000.0 µs) |
+| DAC | 1000 updates/s, PWM 6.10 kHz; ESP32 ADC at 10 kS/s: 1 Hz triangle, Vpp 676 mV, period 1.012 s; loop-back check on VAUX10 |
+| UART / CRC-8 | 0 lost frames out of 21 016 at 100 Hz (ESP32 and laptop); BTND/BTNL injection rejected; 10 host fault scenarios PASS |
+| Latency | IMU sample → ESP32 frame checked: 2.96 ms median, 7.60 ms max (21 016 frames) |
+| MQTT | 2 Hz JSON, none missing; see `docs/evidence/mqtt_log*_summary.txt` |
+| Fault detection | SW12 gyro-bias injection: ACC_DISAGREE, wheels off, recovers; DAC loop-back check (DAC_FAULT) |
+| Sun sensor | LDR → SUN/ECLIPSE FSM; the ESP32 times sunrises/sunsets and shows the orbit position |
+| Reaction wheels | levelling: wheel A ← pitch, wheel B ← roll; closed loop in simulation (`tb_wheel_loop`); 60–80 % duty, 2 kHz PWM, 200 ms watchdog |

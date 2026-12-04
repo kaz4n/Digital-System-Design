@@ -10,7 +10,7 @@ module attitude_controller (
     input  logic               enable_a, enable_b,
     input  logic               invert_a, invert_b,
     input  logic [3:0]         kp_sel, kd_sel,
-    input  logic signed [31:0] yaw, roll,               // Q16.16 deg
+    input  logic signed [31:0] yaw, roll,               // Q16.16 deg, channel A input (cubesat_core connect pitch here)
     input  logic signed [31:0] target_yaw, target_roll, // Q16.16 deg
     input  logic signed [16:0] rate_z, rate_x,          // gyro counts, 131 = 1 deg/s
     output logic signed [12:0] cmd_a, cmd_b             // -4095 .. +4095
