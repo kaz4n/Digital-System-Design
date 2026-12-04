@@ -1,6 +1,6 @@
 # Telemetry frame (FPGA → ESP32)
 
-UART 115200 baud, 8N1, 50 frames per second, 66 bytes per frame (5.73 ms on the wire, 29 % of the link).
+UART 460800 baud, 8N1, 100 frames per second, 66 bytes per frame (1.43 ms on the wire, 14.3 % of the link).
 
 | Byte | Value | Meaning |
 |---|---|---|
@@ -17,7 +17,7 @@ UART 115200 baud, 8N1, 50 frames per second, 66 bytes per frame (5.73 ms on the 
 | Brief field (bytes) | Our frame |
 |---|---|
 | Start delimiter `AA 55` (2) | bytes 0–1, identical |
-| Sequence (1) | word 22 `frame_count`, 16 bit (wraps after 21.8 min instead of 5 s) |
+| Sequence (1) | word 22 `frame_count`, 16 bit (wraps after 10.9 min at 100 Hz) |
 | Primary value (2) | word 11 `roll`, Q9.7 degrees (the tilt estimate of Topic B) |
 | Auxiliary value (2) | word 10 `light` (XADC, UQ12.0) and word 24 `dac` (DAC command) |
 | Status (1) | words 21 `status` and 28 `status2` (validity, FSM states, wheel enables, fault flags) |
@@ -44,7 +44,7 @@ The same `frame_parser.h` is compiled on the laptop by `tools/fault_inject.py` a
 | 0 | ax | accel x, 16384 = 1 g |
 | 1 | ay | accel y |
 | 2 | az | accel z |
-| 3 | temp | MPU6050 temperature: °C = temp / 340 + 36.53 |
+| 3 | temp | MPU6500 temperature: °C = temp / 333.87 + 21 |
 | 4 | gx | gyro x, 131 = 1 °/s (raw, bias **not** removed) |
 | 5 | gy | gyro y |
 | 6 | gz | gyro z |
@@ -60,7 +60,7 @@ The same `frame_parser.h` is compiled on the laptop by `tools/fault_inject.py` a
 | 16 | mag_yaw | magnetometer-only heading, Q9.7 |
 | 17 | target_roll | controller target, Q9.7 |
 | 18 | target_pitch | controller target (level reference) for wheel A, Q9.7 |
-| 19 | cmd_a | wheel A (yaw) command, −4095 … +4095. **The ESP32 drives the motor from this** |
+| 19 | cmd_a | wheel A (pitch) command, −4095 … +4095. **The ESP32 drives the motor from this** |
 | 20 | cmd_b | wheel B (roll) command, −4095 … +4095. **The ESP32 drives the motor from this** |
 | 21 | status | bit field, see below |
 | 22 | frame_count | increments every frame (wraps at 65535) |

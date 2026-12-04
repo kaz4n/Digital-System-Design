@@ -46,7 +46,7 @@ loop = rd("loopback_triangle_summary.txt")
 LOSS_N = num(r"of (\d+) frames", loss, int)
 LOSS_L = num(r"lost (\d+)", loss, int)
 LAT_MED, LAT_MAX = num(r"median ([\d.]+) ms", lat), num(r"max ([\d.]+) ms", lat)
-MQ_MEAN, MQ_MAX = num(r"mean ([\d.]+) ms", mqtt), num(r"max ([\d.]+) ms", mqtt)
+MQ_MEAN, MQ_MAX = num(r"mean ([\d.]+) ms", mqtt), num(r"pub max ([\d.]+) ms", mqtt)
 timing = rd("build/timing_summary.rpt") or ""
 m = re.search(r"WNS\(ns\).*?\n.*?\n\s+(-?[\d.]+)", timing, re.S)
 WNS = m.group(1) if m else "?"
@@ -176,7 +176,7 @@ else:
     pic(s, os.path.join(EV, "ila", "ila_da2_pwm.png"), 0.75, 1.85, w=7.6)
     cap = "Loop-back plot PENDING wiring; shown: on-chip logic analyzer capture."
 text(s, 8.65, 1.95, 4.0, 4.6, [
-    [("PWM DAC ", {"bold": True}), "(approved DA2 substitute): 12-bit, 6.1 kHz, 1000 updates/s, RC filter to 0–0.825 V"],
+    [("PWM DAC ", {"bold": True}), "(approved DA2 substitute): 12-bit, 6.1 kHz, 1000 updates/s, RC output fed back to VAUX10"],
     [("Loop-back: ", {"bold": True}), "RC node → XADC VAUX10, logged in every frame"],
     [("Pmod DA2 driver ", {"bold": True}), "verified: SYNC low 2.56 µs, SCLK 160 ns, 16 bits (sim + ILA)"],
     [("BTNR ", {"bold": True}), "selects roll / light / wheel / 1 Hz triangle"],
@@ -202,9 +202,9 @@ notes(s, "Yousef Alawadi (~30 s): The light sensor is our sun sensor. The FPGA t
 
 # ------------------------------------------------------------------ 5 telemetry
 s = new("Title Only", "Telemetry: CRC-8, resync, MQTT")
-stat(s, 0.9, 1.95, 3.6, f"{LOSS_L} / {LOSS_N:,}" if LOSS_N else "PENDING", "frames lost (0.000 %), two receivers, 210 s", GREEN)
+stat(s, 0.9, 1.95, 3.6, f"{LOSS_L} / {LOSS_N:,}" if LOSS_N else "PENDING", "frames lost on ESP32 in 210 s", GREEN)
 stat(s, 0.9, 3.35, 3.6, "19 / 19", "injected bad frames rejected on the board (BTND/BTNL)", GREEN)
-stat(s, 0.9, 4.75, 3.6, f"{MQ_MEAN:.0f} ms" if MQ_MEAN else "2 Hz", "MQTT period" + (f" (max {MQ_MAX:.0f} ms)" if MQ_MAX else " (broker log PENDING)"), GREEN)
+stat(s, 0.9, 4.75, 3.6, f"{MQ_MEAN:.0f} ms" if MQ_MEAN else "2 Hz", "MQTT publish interval" + (f" (max {MQ_MAX:.0f} ms)" if MQ_MAX else " (broker log PENDING)"), GREEN)
 pic(s, os.path.join(EV, "ila", "ila_uart.png"), 4.8, 2.0, w=7.8)
 text(s, 4.8, 4.0, 7.8, 2.6, [
     [("Frame: ", {"bold": True}), "AA 55 · LEN 62 · 31 words · CRC-8 (poly 0x07), 66 bytes, 100 Hz at 460800 baud"],
@@ -222,12 +222,12 @@ rows = [
     ("Metric", "Target", "Measured", "Method"),
     ("XADC sample rate", "≥ 500 Hz", "1000 Hz", "FPGA counter + ILA (1000.0 µs)"),
     ("DAC update rate", "≥ 100 Hz", "1000 Hz", "FPGA counter + ILA"),
-    ("UART reliability", "< 0.1 % loss", f"{LOSS_L} / {LOSS_N}" if LOSS_N else "PENDING", "frame_count, 2 receivers"),
-    ("End-to-end latency", "< 10 ms", f"{LAT_MAX:.2f} ms max" if LAT_MAX else "PENDING", "JA4 strobe → ESP32 IRQ"),
-    ("MQTT period", "≤ 1 s", f"{MQ_MAX:.0f} ms max" if MQ_MAX else "PENDING", "broker timestamps"),
+    ("UART reliability", "< 0.1 % loss", f"{LOSS_L} / {LOSS_N}" if LOSS_N else "PENDING", "ESP32 frame counter"),
+    ("End-to-end latency", "< 10 ms", f"{LAT_MAX:.2f} ms max" if LAT_MAX else "PENDING", "sample strobe → CRC check"),
+    ("MQTT period", "≤ 1 s", f"{MQ_MAX:.0f} ms max" if MQ_MAX else "PENDING", "ESP32 clock; broker max 1.74 s"),
     ("CRC-8 rejection", "corrupt frame rejected", "yes", "BTND/BTNL, tb_top, host injector"),
     ("Hysteresis", "no chatter", "1 vs 130 toggles", "tb_fsm noise test"),
-    ("DAC waveform", "scope evidence", "Vpp 0.666 V, 1.022 s", "ADC scope view (2 ADCs) + ILA"),
+    ("DAC waveform", "scope evidence", "0.676 Vpp, 1.012 s", "ESP32 ADC at 10 kS/s"),
 ]
 tbl = s.shapes.add_table(len(rows), 4, Inches(0.9), Inches(1.95), Inches(7.4), Inches(4.2)).table
 tbl._tbl.tblPr.find(qn("a:tableStyleId")).text = TABLE_STYLE
@@ -265,7 +265,7 @@ text(s, 8.3, 1.75, 4.4, 3.2, [
     [("3 Reaction wheels: ", {"bold": True, "color": BLUE}), "FPGA PD law, 200 ms watchdog, eclipse = off"],
     [("4 Robust telemetry: ", {"bold": True, "color": BLUE}), "CRC-8, resync, injection, loss statistics"],
 ], size=13)
-notes(s, "Tarek Alhafez (~40 s): We claim four advanced features. The dashboard shows live sensor values, control state, "
+notes(s, "Tarek Alhafez (~40 s): We implemented four advanced features. The dashboard shows live sensor values, control state, "
          "DAC output and communication status, all from the data path. Sensor fusion cross-checks accelerometer, gyro "
          "and magnetometer; flipping SW12 injects a gyro bias, the monitor flags the disagreement and the wheels stop. "
          "The reaction wheels: wheel A on the -Y wall for pitch, wheel B on the +X wall for roll; together they push the cube back to flat, magnetometer far from "
@@ -282,13 +282,13 @@ notes(s, "Yousef Alawadi (~30 s): A satellite has nothing to push against, so it
          "way. When the motor accelerates the flywheel, the same torque acts on the body in the opposite direction; "
          "total angular momentum stays constant. To turn and stop, the wheel speeds up and then slows down, which you "
          "see on the right: our real Verilog PD controller in a simulated cube. P alone already returns the cube; the D "
-         "term from the gyro removes the overshoot caused by the motor lag. On the board we show the direction of the "
+         "term from the gyro reduces the overshoot caused by the motor lag. On the board we show the direction of the "
          "response in hand.")
 
 # ------------------------------------------------------------------ 8 demo + team
 s = new("Title Only", "Live demo and team contributions")
 text(s, 0.9, 1.9, 6.2, 4.8, [
-    [("Live demo (after the talk, 3 min)", {"bold": True, "color": BLUE, "size": 18})],
+    [("Working-system demonstration", {"bold": True, "color": BLUE, "size": 18})],
     "1  MQTT messages + dashboard live, 100 frames/s",
     "2  BTNR → DAC follows roll; LED brightness",
     "3  Cover the LDR → ECLIPSE, wheels off",
@@ -306,9 +306,15 @@ notes(s, "Tarek Alhafez (~30 s): Now the live demo, following our demo script: t
          "angle, the eclipse FSM, injected CRC and sensor faults, and the wheels reacting in hand. Each of us will "
          "explain our part. Tarek will cover the system design, calculations, FSMs, integration and dashboard. Abdulaziz will cover the UART and I²C connections. Yousef will show the cube design, motor wiring and LDR.")
 
-# ------------------------------------------------------------------ end
-s = prs.slides.add_slide(LAY["End"])
-notes(s, "Thank you. Questions.")
+# Apply the timed narration shared by the three presenters.
+script_path = os.path.join(ROOT, "docs", "final", "presentation_video_script.md")
+with open(script_path, encoding="utf-8") as script:
+    sections = re.split(r"(?m)^### ", script.read())[1:]
+content_slides = list(prs.slides)[n_template:]
+if len(sections) != len(content_slides):
+    raise ValueError("Each slide must have one timed narration section")
+for slide, section in zip(content_slides, sections):
+    notes(slide, section.strip().replace("> ", "").replace("*", ""))
 
 # ------------------------------------------------------------------ drop the template's sample slides
 sld = prs.slides._sldIdLst

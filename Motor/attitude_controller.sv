@@ -1,6 +1,6 @@
-// PD controller for the 2 reaction wheels. wheel A hold YAW (gyro z), wheel B hold ROLL (gyro x)
+// The integrated design routes pitch and pitch rate to channel A, and roll and roll rate to channel B.
 // err = target - angle (wrap -180..180), cmd = Kp*err - Kd*rate, cmd limited to -4095..+4095 (full PWM)
-// P push back to the target, D brake when the cube already moving so no overshoot
+// P push back to the target, D brake when the cube already moving to reduce overshoot
 // gains come from the switches (no re-synthesis): Kp = kp_sel*16 counts/deg, Kd = kd_sel*4 counts per deg/s
 // reaction wheel push the cube opposite way and motor wires can be any way, so each wheel have `invert`
 // if cube run away from the target flip invert. use fp_mult for the multiplications

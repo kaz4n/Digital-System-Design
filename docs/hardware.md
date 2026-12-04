@@ -32,8 +32,8 @@ Driver: **L9110S** dual H-bridge module. It has no enable pin: each motor has tw
 
 | Nano pin | L9110S pin | Meaning |
 |---|---|---|
-| D9 | A-IA (A-1A) | wheel A (yaw), forward PWM |
-| D8 | A-IB (A-1B) | wheel A (yaw), backward PWM |
+| D9 | A-IA (A-1A) | wheel A (pitch), forward PWM |
+| D8 | A-IB (A-1B) | wheel A (pitch), backward PWM |
 | D4 | B-IA (B-1A) | wheel B (roll), forward PWM |
 | D5 | B-IB (B-1B) | wheel B (roll), backward PWM |
 | GND | GND | common ground |
@@ -47,13 +47,13 @@ Motor A's two wires go to the module's motor A screw terminal, motor B's to moto
 | 0 | PWM | backward |
 | 0 | 0 | coast (off) |
 
-- **Our setup:** a USB-C source feeding a small 5 V module; its + goes to the L9110S VCC only, its − to the L9110S GND and the Nano GND. The Nano itself is powered from its own USB-C (its VIN pin expects more than 5 V, so do not feed the 5 V module into VIN). The firmware caps the duty at 70 % and lifts every command above a small deadband to at least 45 % so the geared TT motors actually start (26 % did not move them).
-- Serial command `M` on the bridge firmware runs a motor self-test: A forward, A back, B forward, B back, 1.5 s each at 60 %.
+- **Our setup:** a USB-C source feeding a small 5 V module; its + goes to the L9110S VCC only, its − to the L9110S GND and the Nano GND. The Nano itself is powered from its own USB-C (its VIN pin expects more than 5 V, so do not feed the 5 V module into VIN). The firmware caps the duty at 80 % and lifts every active command to at least 60 % so the geared TT motors actually start (26 % did not move them).
+- Serial command `M` on the bridge firmware runs a motor self-test: A forward, A back, B forward, B back, 1.5 s each at 80 %.
 - The L9110S uses **one VCC for both logic and motors**: in general connect it to the motor supply (2.5–12 V, e.g. 2 AA/1 Li-ion cell for small 3–6 V motors). Never power the motors from the Nexys or the Nano. Battery minus, module GND, Nano GND and Nexys GND all connected together. 3.3 V inputs from the Nano are enough to switch it.
 - Each channel handles about **0.8 A** continuous. Small reaction-wheel motors are fine; a stalled big motor can overheat it.
 - If a wheel spins the wrong way, either swap its two motor wires or use the invert switch (SW2 for A, SW3 for B).
 - The ESP32 stops both wheels if no good telemetry frame arrives for 200 ms, and only drives a wheel while its enable switch (SW0/SW1) is on and the sensors are OK.
-- **Wheel A** controls **yaw** (spin about the vertical z axis); its axle should be parallel to the MPU6050's Z axis. **Wheel B** controls **roll** (about X); axle parallel to the MPU6050's X axis.
+- **Wheel A** controls **pitch** about the cube Y axis. **Wheel B** controls **roll** (about X); axle parallel to the MPU6050's X axis.
 
 ## JXADC: light sensor (LDR)
 
@@ -125,9 +125,9 @@ JA4 (latency strobe) ───────────────────�
 |---|---|
 | CPU RESET (red) | reset everything; gyro calibration starts again |
 | **BTNU** | recalibrate gyro: keep the cube still for ~1.3 s (LED3 on while calibrating) |
-| **BTNC** | "hold this attitude": target = current yaw and roll |
+| **BTNC** | "hold this attitude": target = current pitch and roll |
 | **BTNR** | next DAC source (roll, light, wheel A, triangle) |
-| SW0 / SW1 | enable wheel A (yaw) / wheel B (roll) |
+| SW0 / SW1 | enable wheel A (pitch) / wheel B (roll) |
 | SW2 / SW3 | invert wheel A / wheel B direction |
 | SW7..SW4 | Kp = value × 16 PWM counts per degree (e.g. 0100 → 64) |
 | SW11..SW8 | Kd = value × 4 PWM counts per °/s (e.g. 0010 → 8) |

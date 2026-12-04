@@ -1,21 +1,21 @@
 # FPGA CubeSat Attitude Demo
 
 A small CubeSat demo on a **Nexys A7** FPGA:
-- reads an **MPU6050** IMU and a **magnetometer** over I²C
+- reads an **MPU6500** IMU and a **magnetometer** over I²C
 - reads a **light sensor (LDR)** with the FPGA's built-in ADC (XADC)
 - estimates **roll / pitch / yaw** with a fixed-point complementary filter
 - computes **two reaction-wheel commands** with a PD controller, to hold an orientation
 - streams everything over UART to an **Arduino Nano ESP32**, which drives the **motor driver** from those commands and serves a live **web dashboard** over Wi-Fi
 
 ```
- MPU6050 ─┐ I2C                                               UART 115200             Wi-Fi
+ MPU6500 ─┐ I2C                                               UART 460800             Wi-Fi
  QMC5883 ─┴──► ┌──────── Nexys A7 (Artix-7) ────────┐  telemetry + wheel cmds  ┌────────────┐ ─────► browser
  LDR ─────────►│ sensors → CORDIC + compl. filter   │ ────────────────────────►│ Nano ESP32 │       (3D cube, charts)
                │        → PD controller (cmd_a/b)   │                          │ web server │
                └────────────────────────────────────┘                          │ PWM ───────┼──► motor driver ──► 2 reaction wheels
                                                                                └────────────┘
 ```
-Only the sensors are wired to the FPGA. The FPGA does all the maths, including the controller, and the ESP32 just turns the commands into PWM.
+The FPGA samples the sensors, estimates attitude and computes wheel commands. The ESP32 applies those commands, checks frame integrity, and publishes telemetry over Wi-Fi.
 
 ## Folders
 
@@ -36,13 +36,13 @@ Only the sensors are wired to the FPGA. The FPGA does all the maths, including t
 | `sim/` | testbenches, I2C device model, `run.sh`, `synth_check.sh` |
 | `vivado/` | `build.tcl`: command-line bitstream build |
 | `arduino/` | `cubesat_telemetry` (bridge + dashboard), `step1_uart_rx` (link test) |
-| `docs/` | [how it works](docs/how_it_works.md), [hardware & wiring](docs/hardware.md), [step 1](docs/step1_uart_link.md), [frame format](docs/telemetry_frame.md), [Linux hand-off prompt](docs/linux_handoff_prompt.md) |
+| `docs/` | [how it works](docs/how_it_works.md), [hardware & wiring](docs/hardware.md), [step 1](docs/step1_uart_link.md), [frame format](docs/telemetry_frame.md) |
 
 ## Quick start
 
 **1. Simulate (Ubuntu or WSL, needs Verilator ≥ 5, e.g. the oss-cad-suite release in ~/tools):**
 ```bash
-bash sim/run.sh all        # 11 testbenches, each prints PASS/FAIL
+bash sim/run.sh all        # 14 testbenches, each prints PASS/FAIL
 bash sim/run.sh top        # just the whole-system test (~1 min)
 bash sim/synth_check.sh    # optional: Yosys synthesis + resource count
 ```
@@ -72,10 +72,10 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 
 | | |
 |---|---|
-| BTNU | recalibrate gyro (hold the cube still ~1.3 s) |
+| BTNU | recalibrate gyro (hold the cube still until the calibration LED clears) |
 | BTNC | hold current attitude (sets the target) |
 | BTNR | next DAC source: roll / light / wheel A / 1 Hz triangle |
-| SW0 / SW1 | wheel A (yaw) / wheel B (roll) on |
+| SW0 / SW1 | wheel A (pitch) / wheel B (roll) on |
 | SW2 / SW3 | invert wheel A / B |
 | SW7..4 | Kp (×16 per degree) |
 | SW11..8 | Kd (×4 per °/s) |
@@ -84,21 +84,21 @@ Then program the board with `vivado/build_cubesat/cubesat.runs/impl_1/top_cubesa
 
 ## What has been verified
 
-All numbers come from logs in `docs/evidence/` made by the scripts in `tools/` (report: `docs/final/CCEN408_Report.docx`).
+All numbers come from logs in `docs/evidence/` made by the scripts in `tools/` (report: `docs/final/CCEN408_Report.pdf`).
 
 | | Status |
 |---|---|
-| Simulation | 13 self-checking testbenches PASS (`bash sim/run.sh all`, Verilator 5.055): UART, I²C reader, CORDIC, filter, PD controller, XADC path, FSMs, DAC (DA2 timing + PWM), fault monitor, CRC-8 framer, display, whole system |
-| Vivado 2025.2 build | A7-100T, 25 MHz, WNS +8.16 ns, 0 critical warnings, 4.4k LUT / 2.5k FF / 18 DSP |
+| Simulation | 14 self-checking testbenches PASS (`bash sim/run.sh all`, Verilator 5.055): UART, I²C reader, CORDIC, filter, PD controller, XADC path, FSMs, DAC (DA2 timing + PWM), fault monitor, CRC-8 framer, display, whole system |
+| Vivado 2025.2 build | A7-100T, 25 MHz, WNS +8.16 ns, 0 critical warnings, 4522 LUTs / 2522 flip-flops / 19 DSP slices |
 | XADC | 1000 samples/s (`sample_valid`, FPGA counter + ILA 1000.0 µs), 18 601 conversions/s per channel |
 | DAC | 1000 updates/s, PWM 6.10 kHz; loop-back on VAUX10 and ESP32 ADC agree within 3.6 % |
-| UART / CRC-8 | 0 lost frames out of 10 509 (two receivers); BTND/BTNL injection rejected; 10 host fault scenarios PASS |
-| Latency | IMU sample → ESP32 frame checked: 7.32 ms median, 7.44 ms max (2002 frames) |
+| UART / CRC-8 | Zero lost frames in 210 s: ESP32 21,016/21,016 and laptop 21,004/21,004; BTND/BTNL injection rejected; 10 host fault scenarios PASS |
+| Latency | IMU sample → ESP32 frame checked: 2.96 ms median, 7.60 ms max (21,016 frames) |
 | MQTT | 2 Hz JSON: 242 messages, none missing, publish interval 500 ms (max 501 ms); 2 broker gaps > 1 s from Wi-Fi bunching |
 | Fault detection | SW12 gyro-bias injection on the board: ACC_DISAGREE after 0.5 s, wheel off, recovers; analog-vs-digital DAC loop-back check (DAC_FAULT) |
 | Sun sensor | LDR → SUN/ECLIPSE FSM; the ESP32 times sunrises/sunsets and shows the orbit position on the dashboard and in MQTT |
 | Dashboard | live on the board (`docs/evidence/dashboard_live.png`) |
-| Reaction wheels | both driven with the restoring sign (100 % of frames), 45–70 % duty with friction compensation, watchdog stop on JA1 pull |
-| Scope evidence | ADC-based scope view (ESP32 ADC + XADC loop-back) and ILA at 25 MS/s; optional bench-scope photos per `docs/scope_checklist.md` |
+| Reaction wheels | Pitch and roll control; 2 kHz motor PWM at 60–80 % running duty; disconnecting JA1 triggers the 200 ms link watchdog |
+| Scope evidence | ADC-based scope view (ESP32 ADC + XADC loop-back) and ILA at 25 MS/s |
 
-Defaults (easy to change): **QMC5883P** magnetometer (`MAG_TYPE = 2`, mounted 90° to the MPU: `MAG_ROT90`), an **L9110S** motor driver on the ESP32, wheel A = yaw axis, wheel B = roll axis.
+Defaults (easy to change): **QMC5883P** magnetometer (`MAG_TYPE = 2`, mounted 90° to the MPU: `MAG_ROT90`), an **L9110S** motor driver on the ESP32, wheel A = pitch axis, wheel B = roll axis.

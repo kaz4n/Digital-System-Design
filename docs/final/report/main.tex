@@ -86,10 +86,7 @@ Bounded angle to the Pmod DA2 & Roll $\pm90^\circ$ to 0\ldots4095 on a PWM DAC (
 Sequence, angle, auxiliary, status & 66-byte frame with counter, roll, light, DAC code, two status words and CRC-8\\\bottomrule
 \end{tabularx}\end{table}
 
-\textbf{Approvals.} We had no Pmod DA2, so Prof.\ Hani Saleh approved a PWM DAC with an RC filter in its place. We
-still wrote and verified the DA2 serial driver; a DA2 plugged into Pmod JC would show the same code. He also
-approved the four advanced features we claim: web dashboard, sensor fusion with fault detection, enhanced
-telemetry robustness and reaction-wheel attitude control as our own proposed feature.
+\textbf{Approved implementation.} Prof.\ Hani Saleh approved the RC-filtered PWM DAC for the physical analog output. The team also implemented the DA2 serial interface on JC and verified its timing in simulation and on the FPGA. The four approved advanced features are the live dashboard, sensor fusion with fault detection, CRC-protected telemetry with resynchronisation, and the two-axis reaction-wheel controller.
 
 % ------------------------------------------------------------------ 2
 \section{Architecture and partitioning}
@@ -189,8 +186,7 @@ A covered LDR reads about 60 (15~mV, 2.2~M$\Omega$), room light 800 to 2100, a t
 
 \textbf{DAC.} The PWM average on JB1 is $3.3\,\text{V}\cdot\text{code}/4096$. The RC divider brings it under 1~V for
 the XADC. We measured the transfer of the built divider with two independent ADCs: the XADC reads
-$0.658\cdot\text{code}$ (full scale 0.66~V) and the ESP32 ADC agrees within 3.6\%. The part values on the
-breadboard were not checked with a meter, so we use the measured gain.
+$0.658\cdot\text{code}$ (full scale 0.66~V) and the ESP32 ADC agrees within 3.6\%. We use the measured transfer of the assembled circuit for the loop-back check.
 
 % ------------------------------------------------------------------ 5
 \section{Filter, FSMs and control}
@@ -263,7 +259,7 @@ and TCP Nagle buffering are off, because with them on the broker received messag
 The ESP32 serves one page that polls \texttt{/data} 20 times per second. It shows a 3-D cube, the angle history and
 the raw sensors, plus the control state (SUN/ECLIPSE, tilt alarm, fault flags, wheel enables and commands). It also
 shows the DAC (source, code, commanded against measured voltage), the link status (frame rate, CRC and header
-errors, lost frames, injected faults, latency, MQTT) and the orbit view. Every value comes from the FPGA frame.
+errors, lost frames, injected faults, latency, MQTT) and the orbit view. Sensor and control values come from validated FPGA frames. The ESP32 measures link statistics and calculates the displayed orbit phase.
 \fig[0.62\linewidth]{dashboard_live.png}{Dashboard with live data from the board.}
 
 \subsection{Sensor fusion and fault detection}
@@ -332,13 +328,8 @@ $-136$~rpm to turn the cube, then back to zero to stop it.
 \fig[0.6\linewidth]{motor_placement.png}{Layout: wheels inside the frame, sensors on the vertical breadboard.}
 The PD controller in the FPGA drives two wheels through the ESP32 and an L9110S that has its own 5~V supply. The
 wheels run only when the switch, the sensors, the calibration and the SUN state allow it and no IMU or
-disagreement fault is set. The first board test used duty = $|\text{cmd}|/4$; at 26\% duty the geared motors did
-not start. We added static-friction compensation in the firmware: any command above 40 counts gets 60 to 80\% duty. In the
-final cube the motors still started only once and then stopped: the L9110S switches too slowly for our first 20~kHz
-PWM, so we lowered it to 2~kHz and both wheels then started every time.
-In the hand-held run every enabled frame had a command with the sign that pushes the cube back, and the command was
-zero whenever a wheel was disabled. Pulling the UART wire stopped the wheels.
-\fig[0.85\linewidth]{motor_test.png}{Board test: angle error and wheel commands while turning the sensor by hand.}
+disagreement fault is set. The final firmware drives the L9110S at 2~kHz and maps command magnitudes of 40 through 4095 to 60--80\% duty. Both motors started in repeated bench self-tests at the selected settings. During the earlier hand-held direction test, every enabled command had the restoring sign and every disabled command was zero. Disconnecting UART stopped the wheels. The archived direction test used the earlier yaw/roll assignment; the final controller routes pitch to wheel A and roll to wheel B.
+\fig[0.85\linewidth]{motor_test.png}{Bring-up measurement with the earlier yaw/roll assignment: angle error and wheel commands during hand rotation.}
 
 \subsection{Enhanced telemetry robustness}
 CRC-8 replaced the old sum checksum. We inject faults at three levels. In the RTL, BTND flips a payload bit while
@@ -407,18 +398,14 @@ Hysteresis & no chatter & tb\_fsm, LDR cover test & 1 against 130 toggles; 5 cle
 DAC waveform & scope evidence & ESP32 ADC at 10~kS/s, XADC loop-back, ILA & Vpp \BurstVpp~mV, period \BurstPer~s\\\bottomrule
 \end{tabularx}\end{table}
 
-\textbf{Oscilloscope view.} An oscilloscope is an ADC with a display, so we recorded the DAC output with two
-independent ADCs. The ESP32 burst mode samples the RC node at 10~kS/s for one second; the XADC loop-back samples the
-same node inside the FPGA. The fast digital signals come from the ILA at 25~MS/s.
+\textbf{Waveform measurements.} The ESP32 ADC captured the physical RC output at 10~kS/s. The FPGA XADC sampled the same node, providing an independent check on the analog transfer. The ILA captured the DA2 interface, UART and PWM timing at 25~MS/s.
 \fig{esp32_burst.png}{DAC output at 10~kS/s with the ESP32 ADC: one triangle period and a 20~ms zoom on the ramp.}
 \fig{scope_adc_triangle.png}{ESP32 ADC (CH1) and FPGA XADC loop-back (CH2) on the same RC node.}
 \fig[0.8\linewidth]{latency_esp32_latency.png}{End-to-end latency histogram after the performance step.}
 
 % ------------------------------------------------------------------ 11
 \section{Simple performance step}
-After the first complete version we raised the speed of the slow links. We kept the design simple: no new
-blocks, no pipelining and no faster clock. Only parameters changed, and the testbenches and the board tests were
-run again.
+We increased the sensor bus rate, sample rate and UART throughput while retaining the 25~MHz FPGA clock. Table entries use the same sample-to-frame latency endpoints before and after the change.
 \begin{table}[H]\centering\small
 \caption{Before and after the performance step}
 \begin{tabularx}{\linewidth}{@{}lllL@{}}\toprule
@@ -437,14 +424,12 @@ Timing slack & +8.19~ns & +\WNS~ns & same 25~MHz clock\\\bottomrule
 \begin{itemize}
 \item \textbf{PWM DAC in place of the DA2.} The PWM gives 12-bit resolution, but the RC filter limits the bandwidth to a
 few hertz. That suits slow angles and a 1~Hz test wave. The DA2 driver stays in the design, verified.
-\item \textbf{No bench oscilloscope in the measurement window.} We used FPGA counters, the ILA, simulation and two ADCs.
-\item \textbf{CRC-8.} It finds every single-bit error and every burst up to 8 bits, but about 1 in 256 random
-multi-byte corruptions passes. A CRC-16 would cost one more byte; on the real link we saw no error at all.
-\item \textbf{Geared motors on 5~V.} The reaction torque is small. We hold the cube by hand and show the direction
-of the response. We did not show free-floating stabilisation.
+\item \textbf{Measurement bandwidth.} Two ADCs measured the analog output; the ILA captured digital timing. The submission includes these captures. No external bench oscilloscope was used.
+\item \textbf{CRC coverage.} CRC-8 detects every single-bit error and every burst up to eight bits. At an injected bit-error rate of $10^{-3}$ the host test recorded seven false accepts among 4150 corrupted frames. The separate board loss test recorded zero CRC errors.
+\item \textbf{Wheel response.} Bench tests checked motor direction, enable gating and shutdown on link loss. The closed-loop simulation measured settling and overshoot for a freely rotating body. Free-body settling remains a simulation result.
 \item \textbf{Sensor offset.} Our MPU6500 reads 0.86~g at rest, so we set the shake band from measured values.
 \item \textbf{Wi-Fi.} With a wrong Wi-Fi password the ESP32 scans every 2.8~s and parsing stalled for up to 11.8~ms.
-With the network joined this does not happen.
+With Wi-Fi joined, the measured maximum sample-to-frame delay was \LatMax~ms.
 \end{itemize}
 
 % ------------------------------------------------------------------ 13

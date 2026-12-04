@@ -1,20 +1,13 @@
-# What is left for 100/100 (state on 4 Dec 2026, 01:30)
+# Final verification and demonstration notes
 
-Two fresh-context judge passes scored the project 88 and 83 (the second judge was stricter and asked for things
-outside the brief's wording). Most of their points are fixed. Open points, biggest first:
+| What to demonstrate | Recorded result | Where to check it |
+|---|---|---|
+| Sample the LDR and read back the DAC | XADC samples and DAC updates both run at 1000/s. The independently sampled triangle spans 676 mV peak to peak. | `docs/evidence/loopback_triangle_summary.txt`, `docs/evidence/esp32_burst_summary.txt` |
+| Follow the digital sensor path | The ILA captured a register write, repeated START, 14-byte read, final NACK and STOP. | `docs/evidence/ila/ila_measurements.txt` |
+| Cover and uncover the LDR | Five SUN/ECLIPSE transitions in the board run. The noisy simulation input switched the FSM once and a single comparator 130 times. | `docs/evidence/ldr_cover_summary.txt`, `docs/evidence/build/testbench_results.txt` |
+| Interrupt the telemetry stream | The ESP32 continued receiving after four injected payload faults and fifteen sync faults. In the separate loss test each receiver recorded its full sequence range. | `docs/evidence/button_injection_summary.txt`, `docs/evidence/loss10k_summary.txt` |
+| Watch MQTT publication | All 242 messages reached the broker. The longest ESP32 publish interval was 501 ms. Two broker receipt gaps exceeded one second. | `docs/evidence/mqtt_log_summary.txt` |
+| Inject a gyro bias using SW12 | The disagreement flag set after 0.50 s, wheel B stayed disabled while flagged, and the flag cleared 0.51 s after the injection ended. | `docs/evidence/fusion_test_summary.txt` |
+| Explain the wheel response | On the final build, wheel A controls pitch and B controls roll. Closed-loop simulation measured roll overshoot of 0.81° with proportional control and 0.27° with rate feedback. The hardware demonstration checks direction and shutdown. | `top/cubesat_core.sv`, `docs/evidence/build/testbench_results.txt` |
 
-| # | Gap | Marks at risk | What the team does | Time |
-|---|---|---|---|---|
-| 1 | Reaction wheels: closed loop shown in simulation only | a few marks of the custom feature | DONE in simulation (tb_wheel_loop: real RTL PD controller + cube/wheel/motor model; Kd halves the overshoot 0.81° → 0.27°). Optional on hardware: hang the cube on a string and log a push with `tools/frame_log.py motor`. | optional |
-| 2 | Bench oscilloscope | 1–3 of the DAC line | `docs/scope_checklist.md` items 1, 2, 6 (DAC triangle, PWM pin, UART + strobe). Save photos in `docs/evidence/scope/`; run `python3 tools/make_report.py` / rebuild LaTeX. The ADC-based scope view already covers it partly. | 15 min |
-| 3 | Approvals | none (team confirms everything was approved by Prof. Hani Saleh) | Optional: keep the approval message ready in case an examiner asks. | – |
-| 4 | MQTT re-measured after the speed-up | none | DONE on `dlink_DWR-2000M-2.4G-A226`: 242 messages / 120 s, 0 missing, publish max 501 ms; 2 receipt gaps > 1 s (Wi-Fi). For the demo, keep the ESP32 close to the router. | – |
-| 5 | Oral defense | individual marks | Each member must be able to explain their blocks (see §14 of the report) and answer "why is this in the FPGA and not the ESP32". Go through `docs/how_it_works.md` together once. | 45 min |
-| 6 | Video | demo marks | Follow `docs/final/demo_script.md`; record the dashboard and the cube in one take; show the LDR cover (SUN/ECLIPSE + orbit view), SW12 fault, BTND/BTNL counters, the wheels reacting. | 30 min |
-| 7 | Week-9 proposal in the repo | small (report completeness) | If the team has the proposal file, add it to `docs/`. | 2 min |
-| 8 | MAG_FAULT on hardware (optional) | small | Bring a magnet near the QMC5883P while `python3 tools/frame_log.py fusion --seconds 20` runs. | 3 min |
-
-Already done and measured (no action): XADC 1000 S/s, DAC 1000 updates/s, 0 / 21 016 lost frames (two receivers),
-latency 2.96 ms median / 7.60 ms max, MQTT 500 ms publish period (0 missing), CRC-8 19/19 on the board, hysteresis board test, SW12 fusion
-test, analog-vs-digital DAC check (sim), wheel command signs and watchdog, 14/14 testbenches, ILA captures,
-10 kS/s ADC scope view, sun-sensor orbit view, LaTeX report (20 pages) and KU slides.
+The hardware recording uses the physical cube, motor driver and live dashboard. Use the timed notes in the presentation deck for the separate five-minute team presentation.

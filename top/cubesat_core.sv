@@ -118,7 +118,7 @@ module cubesat_core #(
 
   // sensor -> cube (body) axes. in the cube the breadboard stand vertical so gravity is on sensor -Y
   // (we measured ay = -0.89 g at rest). body frame: X_b = X_s, Y_b = Z_s, Z_b = -Y_s (Z_b = cube up)
-  // so turning the cube on the table = yaw (wheel A) and tilting it = roll (wheel B)
+  // Wheel A acts on pitch and wheel B on roll; rotating the cube on the table changes the measured yaw.
   // MOUNT_VERT = 0 keep the old flat breadboard frame (tb_top use it)
   function automatic logic signed [15:0] neg16(input logic signed [15:0] v);
     return (v == -16'sd32768) ? 16'sd32767 : -v;    // no overflow on -(-32768)
