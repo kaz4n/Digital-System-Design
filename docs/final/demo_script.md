@@ -18,7 +18,7 @@ Press BTNU with the cube still (gyro calibration, LED3 off when done). DAC sourc
 | 1:25 | M3 | Press **BTND**, then **BTNL** | "injected CRC / sync" counters go 1/0 → 1/1; CRC errors +1, header errors +1; frames keep flowing (resync) | CRC-8, fault injection, recovery |
 | 1:45 | M2 | Flip **SW12** on, wait 1 s, then off | ACC DISAGREE flag (fused roll drifts away from accel roll), both wheels **off**; flag clears after SW12 off | sensor fusion fault detection + policy |
 | 2:05 | M1 | Bring a small magnet (or a motor) near the magnetometer | MAG FAULT flag, yaw continues from the gyro | magnetometer fault fallback |
-| 2:15 | M2 | **Plug in the motor power bank.** Cube calibrated flat (BTNU), tilt it sideways, then twist it | wheel B spins toward level, wheel A against the yaw rotation; dashboard bars show cmd_a / cmd_b | reaction-wheel control (custom feature) |
+| 2:15 | M2 | **Plug in the motor power bank.** Cube calibrated flat (BTNU), tilt it sideways, then forward | wheel B (roll) then wheel A (pitch) spin toward level; flat → both stop; dashboard bars show cmd_a / cmd_b | reaction-wheel control (custom feature) |
 | 2:45 | M2 | Unplug JA1 for a moment | both wheels stop within 0.2 s (watchdog) | safety |
 | 2:55 | all | End, unplug the motor power bank | | |
 

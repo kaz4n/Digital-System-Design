@@ -268,7 +268,7 @@ text(s, 8.3, 1.75, 4.4, 3.2, [
 notes(s, "Abdulaziz Alameri (~40 s): We claim four advanced features. The dashboard shows live sensor values, control state, "
          "DAC output and communication status, all from the data path. Sensor fusion cross-checks accelerometer, gyro "
          "and magnetometer; flipping SW12 injects a gyro bias, the monitor flags the disagreement and the wheels stop. "
-         "The reaction wheels: wheel A on the floor for yaw, wheel B on the +X wall for roll, magnetometer far from "
+         "The reaction wheels: wheel A on the -Y wall for pitch, wheel B on the +X wall for roll; together they push the cube back to flat, magnetometer far from "
          "both motors. Fourth, the telemetry robustness you saw on the previous slides.")
 
 # ------------------------------------------------------------------ 7b reaction wheels explained

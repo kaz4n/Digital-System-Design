@@ -59,7 +59,7 @@ The same `frame_parser.h` is compiled on the laptop by `tools/fault_inject.py` a
 | 15 | acc_pitch | accelerometer-only pitch, Q9.7 |
 | 16 | mag_yaw | magnetometer-only heading, Q9.7 |
 | 17 | target_roll | controller target, Q9.7 |
-| 18 | target_yaw | controller target, Q9.7 |
+| 18 | target_pitch | controller target (level reference) for wheel A, Q9.7 |
 | 19 | cmd_a | wheel A (yaw) command, −4095 … +4095. **The ESP32 drives the motor from this** |
 | 20 | cmd_b | wheel B (roll) command, −4095 … +4095. **The ESP32 drives the motor from this** |
 | 21 | status | bit field, see below |

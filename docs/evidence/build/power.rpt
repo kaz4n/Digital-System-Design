@@ -1,7 +1,7 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 -------------------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version     : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
-| Date             : Thu Dec  3 17:33:16 2026
+| Date             : Fri Dec  4 10:37:37 2026
 | Host             : kaz4n-ThinkPad-X1-Carbon-Gen-9 running 64-bit Ubuntu 22.04.5 LTS
 | Command          : report_power -file top_cubesat_power_routed.rpt -pb top_cubesat_power_summary_routed.pb -rpx top_cubesat_power_routed.rpx
 | Design           : top_cubesat
@@ -30,10 +30,10 @@ Table of Contents
 ----------
 
 +--------------------------+--------------+
-| Total On-Chip Power (W)  | 0.116        |
+| Total On-Chip Power (W)  | 0.115        |
 | Design Power Budget (W)  | Unspecified* |
 | Power Budget Margin (W)  | NA           |
-| Dynamic (W)              | 0.019        |
+| Dynamic (W)              | 0.018        |
 | Device Static (W)        | 0.097        |
 | Effective TJA (C/W)      | 4.6          |
 | Max Ambient (C)          | 84.5         |
@@ -53,18 +53,18 @@ Table of Contents
 | On-Chip        | Power (W) | Used     | Available | Utilization (%) |
 +----------------+-----------+----------+-----------+-----------------+
 | Clocks         |     0.003 |        4 |       --- |             --- |
-| Slice Logic    |     0.005 |     8991 |       --- |             --- |
-|   LUT as Logic |     0.005 |     4409 |     63400 |            6.95 |
-|   CARRY4       |    <0.001 |      918 |     15850 |            5.79 |
-|   Register     |    <0.001 |     2515 |    126800 |            1.98 |
+| Slice Logic    |     0.005 |     9173 |       --- |             --- |
+|   LUT as Logic |     0.005 |     4522 |     63400 |            7.13 |
+|   CARRY4       |    <0.001 |      936 |     15850 |            5.91 |
+|   Register     |    <0.001 |     2522 |    126800 |            1.99 |
 |   F7/F8 Muxes  |    <0.001 |      119 |     63400 |            0.19 |
-|   Others       |     0.000 |      116 |       --- |             --- |
-| Signals        |     0.006 |     7509 |       --- |             --- |
-| DSPs           |     0.001 |       18 |       240 |            7.50 |
+|   Others       |     0.000 |      120 |       --- |             --- |
+| Signals        |     0.005 |     7644 |       --- |             --- |
+| DSPs           |     0.001 |       19 |       240 |            7.92 |
 | I/O            |     0.003 |       76 |       210 |           36.19 |
 | XADC           |    <0.001 |        1 |       --- |             --- |
 | Static Power   |     0.097 |          |           |                 |
-| Total          |     0.116 |          |           |                 |
+| Total          |     0.115 |          |           |                 |
 +----------------+-----------+----------+-----------+-----------------+
 
 
@@ -74,7 +74,7 @@ Table of Contents
 +-----------+-------------+-----------+-------------+------------+-------------+-------------+------------+
 | Source    | Voltage (V) | Total (A) | Dynamic (A) | Static (A) | Powerup (A) | Budget (A)  | Margin (A) |
 +-----------+-------------+-----------+-------------+------------+-------------+-------------+------------+
-| Vccint    |       1.000 |     0.031 |       0.016 |      0.015 |       NA    | Unspecified | NA         |
+| Vccint    |       1.000 |     0.030 |       0.015 |      0.015 |       NA    | Unspecified | NA         |
 | Vccaux    |       1.800 |     0.018 |       0.000 |      0.018 |       NA    | Unspecified | NA         |
 | Vcco33    |       3.300 |     0.005 |       0.001 |      0.004 |       NA    | Unspecified | NA         |
 | Vcco25    |       2.500 |     0.000 |       0.000 |      0.000 |       NA    | Unspecified | NA         |
@@ -144,12 +144,11 @@ Table of Contents
 +-----------------+-----------+
 | Name            | Power (W) |
 +-----------------+-----------+
-| top_cubesat     |     0.019 |
+| top_cubesat     |     0.018 |
 |   u_core        |     0.015 |
-|     u_att       |     0.010 |
+|     u_att       |     0.009 |
 |       mul_dt_x  |     0.002 |
 |       mul_dt_y  |     0.002 |
-|       mul_dt_z  |     0.002 |
 |       mul_inv_k |     0.001 |
 |       u_cordic  |     0.001 |
 |     u_ctrl      |     0.002 |

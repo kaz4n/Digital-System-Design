@@ -12,12 +12,14 @@
 // the enable bits from each telemetry frame and drives the H-bridge.
 //
 // Board controls:
-//   SW[0]    enable wheel A (yaw)          SW[2]  invert wheel A direction
+//   SW[0]    enable wheel A (pitch)        SW[2]  invert wheel A direction
 //   SW[1]    enable wheel B (roll)         SW[3]  invert wheel B direction
+// The wheels level the cube: wheel A pushes pitch and wheel B pushes roll back to the
+// reference attitude (the cube is flat on the table when calibration ends). Yaw is free.
 //   SW[7:4]  Kp select (Kp = SW*16 per deg)
 //   SW[11:8] Kd select (Kd = SW*4 per deg/s)
 //   SW[15:13] what the 7-segment display shows (see Display/seven_seg_display.sv)
-//   BTNC     target = current orientation ("hold this attitude")
+//   BTNC     reference = current orientation (use it with the cube flat)
 //   BTNU     recalibrate the gyro (keep the cube still for ~1.3 s)
 // The target is also set automatically when calibration finishes.
 //
@@ -178,15 +180,15 @@ module cubesat_core #(
     .shake, .acc_disagree, .mag_fault, .imu_fault);
 
   // ---------------------------------------------------------------- target
-  logic signed [31:0] target_yaw, target_roll;
+  logic signed [31:0] target_pitch, target_roll;
   logic               cal_prev;
   always_ff @(posedge clk) begin
     if (reset) begin
-      target_yaw <= '0; target_roll <= '0; cal_prev <= 1'b1;
+      target_pitch <= '0; target_roll <= '0; cal_prev <= 1'b1;
     end else begin
       cal_prev <= calibrating;
       if (set_target_pulse || (cal_prev && !calibrating)) begin
-        target_yaw  <= yaw;
+        target_pitch <= pitch;
         target_roll <= roll;
       end
     end
@@ -204,7 +206,7 @@ module cubesat_core #(
     .clk, .reset, .update(att_valid),
     .enable_a(en_a), .enable_b(en_b), .invert_a(sw_s[2]), .invert_b(sw_s[3]),
     .kp_sel(sw_s[7:4]), .kd_sel(sw_s[11:8]),
-    .yaw, .roll, .target_yaw, .target_roll, .rate_z, .rate_x,
+    .yaw(pitch), .roll, .target_yaw(target_pitch), .target_roll, .rate_z(rate_y), .rate_x,   // channel A = pitch
     .cmd_a, .cmd_b);
 
   // FSM 2: tilt alarm, max(|roll|, |pitch|) in Q9.7 degrees: OK -> ALARM above 20, back below 15
@@ -284,12 +286,12 @@ module cubesat_core #(
     end
   end
 
-  logic signed [15:0] target_roll_q7, target_yaw_q7;
+  logic signed [15:0] target_roll_q7, target_pitch_q7;
   logic [1:0]         unused_ovf, unused_inx;
   fixed_point_converter #(.IN_W(32), .IN_F(16), .OUT_W(16), .OUT_F(7)) cv_tr (
     .x(target_roll), .y(target_roll_q7), .ovf(unused_ovf[0]), .inx(unused_inx[0]));
   fixed_point_converter #(.IN_W(32), .IN_F(16), .OUT_W(16), .OUT_F(7)) cv_ty (
-    .x(target_yaw),  .y(target_yaw_q7),  .ovf(unused_ovf[1]), .inx(unused_inx[1]));
+    .x(target_pitch), .y(target_pitch_q7),  .ovf(unused_ovf[1]), .inx(unused_inx[1]));
 
   logic [15:0] status, status2;
   assign status2 = {6'd0, dac_fault, inject_fault, imu_fault, shake, mag_fault, acc_disagree, tilt_alarm, sun, dac_sel};
@@ -309,7 +311,7 @@ module cubesat_core #(
     frame_count,                 // 22
     status,                      // 21
     16'(cmd_b), 16'(cmd_a),      // 20, 19
-    target_yaw_q7,               // 18
+    target_pitch_q7,             // 18
     target_roll_q7,              // 17
     mag_yaw_q7,                  // 16
     acc_pitch_q7,                // 15

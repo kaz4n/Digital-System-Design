@@ -140,14 +140,14 @@ def motor_placement():
                       ([(0, L, 0), (L, L, 0), (L, L, L), (0, L, L)], "#f7f7f7"),
                       ([(0, 0, 0), (0, L, 0), (0, L, L), (0, 0, L)], "#fafafa")]:
         ax.add_patch(Polygon([V(*p) for p in face], closed=True, fc=col, ec="#999", lw=0.8))
-    # wheel A: on the floor centre, axle along Z, disc horizontal (ellipse in iso)
+    # wheel A: on the -Y wall (y = 0), mid height, axle along Y, disc in the X-Z plane (pitch)
     import numpy as np
     th = np.linspace(0, 2 * np.pi, 80)
-    cx, cy, cz, r = L / 2, L / 2, 2.6, 2.6
-    ax.add_patch(Polygon([V(cx, cy, 0.0), V(cx + .8, cy, 0), V(cx + .8, cy, 1.8), V(cx, cy, 1.8)], fc="#666", ec="k"))
-    ax.add_patch(Polygon([V(cx + r * np.cos(t), cy + r * np.sin(t), cz) for t in th], fc="#e8a33d", ec="#7a4e0a", alpha=.9))
-    ax.plot(*zip(V(cx, cy, 0), V(cx, cy, cz + 1.2)), color="k", lw=2)
-    ax.text(*V(cx + 3.4, cy - 3.6, cz + 0.2), "Wheel A (yaw)\nmotor on the floor, centred,\naxle ∥ Z, disc horizontal",
+    ax_, az_, ay_ = L / 2 - 1.0, L / 2 - 0.4, 2.2
+    ax.add_patch(Polygon([V(ax_ - .5, 0, az_ - .5), V(ax_ + .5, 0, az_ - .5), V(ax_ + .5, 0, az_ + .5), V(ax_ - .5, 0, az_ + .5)], fc="#666", ec="k"))
+    ax.plot(*zip(V(ax_, 0, az_), V(ax_, ay_ + 0.6, az_)), color="k", lw=2)
+    ax.add_patch(Polygon([V(ax_ + 2.4 * np.cos(t), ay_, az_ + 2.4 * np.sin(t)) for t in th], fc="#e8a33d", ec="#7a4e0a", alpha=.9))
+    ax.text(*V(L + 1.2, -1.0, -2.2), "Wheel A (pitch)\nmotor on the -Y wall, mid-height,\naxle ∥ Y, disc in the X–Z plane",
             fontsize=8.5, ha="left", color="#7a4e0a")
     # wheel B: on +X wall (x = L), mid height, axle along X, disc in Y-Z plane
     bx, by, bz = L - 2.2, L / 2, L / 2 + 0.6
@@ -172,7 +172,7 @@ def motor_placement():
             "X_b = X_s,  Y_b = Z_s,  Z_b = -Y_s\nmagnetometer 8+ cm above the motors", fontsize=7.5, ha="left")
     slab(L - 3.4, 0.5, 0, 2.6, 1.2, 0.3, "#c33", "L9110S\ndriver")
     slab(0.5, L - 3.5, 0, 1.6, 2.6, 0.3, "#2a6", "Nano ESP32")
-    slab(L - 2.1, 3.2, 0, 1.8, 1.4, 0.4, "#bbb", "5 V module\n(motor power)")
+    slab(2.6, 5.0, 0, 1.8, 1.4, 0.4, "#bbb", "5 V module\n(motor power)")
     # front edges
     for a, b in [((0, 0, 0), (L, 0, 0)), ((L, 0, 0), (L, L, 0)), ((0, 0, 0), (0, 0, L)), ((L, 0, 0), (L, 0, L)),
                  ((L, L, 0), (L, L, L)), ((0, 0, L), (L, 0, L)), ((L, 0, L), (L, L, L)), ((0, 0, L), (0, L, L)),

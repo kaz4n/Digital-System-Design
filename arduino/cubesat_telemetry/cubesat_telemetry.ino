@@ -6,7 +6,7 @@
 // Wiring : FPGA Pmod JA1 -> Nano D0 (RX0),  FPGA GND -> Nano GND
 //          FPGA Pmod JA4 -> Nano D2 (latency strobe, optional); Nano D3 = "frame parsed" debug output
 //          Motor driver L9110S (dual H-bridge module):
-//            D9 -> A-IA   D8 -> A-IB     (motor A = wheel A, yaw)
+//            D9 -> A-IA   D8 -> A-IB     (motor A = wheel A, pitch)
 //            D4 -> B-IA   D5 -> B-IB     (motor B = wheel B, roll)
 //
 // Structure (two FreeRTOS tasks, so Wi-Fi / MQTT can never stall the UART):
@@ -308,7 +308,7 @@ int buildJson(char *out, size_t n, const Snapshot &s) {
     "{\"seq\":%u,\"timestamp_ms\":%lu,\"mqtt_seq\":%lu,"
     "\"ok\":%s,\"age\":%lu,\"fps\":%lu,"
     "\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
-    "\"accRoll\":%.2f,\"accPitch\":%.2f,\"magYaw\":%.2f,\"tgtRoll\":%.2f,\"tgtYaw\":%.2f,"
+    "\"accRoll\":%.2f,\"accPitch\":%.2f,\"magYaw\":%.2f,\"tgtRoll\":%.2f,\"tgtPitch\":%.2f,"
     "\"ax\":%d,\"ay\":%d,\"az\":%d,\"gx\":%d,\"gy\":%d,\"gz\":%d,\"mx\":%d,\"my\":%d,\"mz\":%d,"
     "\"temp\":%.2f,\"light\":%d,\"light_raw\":%d,"
     "\"dac_value\":%d,\"dac_source\":%d,\"dac_meas\":%d,"

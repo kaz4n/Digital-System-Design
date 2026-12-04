@@ -79,12 +79,12 @@ def fusion(rows, t):
 def motor(rows, t):
     st = col(rows, "status").astype(int)
     ena, enb = (st >> 3) & 1, (st >> 4) & 1
-    yaw, ty = col(rows, "yaw", 1 / 128), col(rows, "target_yaw", 1 / 128)
+    yaw, ty = col(rows, "yaw", 1 / 128), col(rows, "target_pitch", 1 / 128)
     roll, tr = col(rows, "roll", 1 / 128), col(rows, "target_roll", 1 / 128)
     ea, eb = (ty - yaw + 180) % 360 - 180, (tr - roll + 180) % 360 - 180
     ca, cb = col(rows, "cmd_a"), col(rows, "cmd_b")
     lines = [f"motor test: {len(rows)} frames over {t[-1]:.1f} s; Kp switch {(int(st[-1]) >> 8) & 15}, Kd switch {(int(st[-1]) >> 12) & 15}"]
-    for name, e, c, en in (("A (yaw)", ea, ca, ena), ("B (roll)", eb, cb, enb)):
+    for name, e, c, en in (("A (pitch)", ea, ca, ena), ("B (roll)", eb, cb, enb)):
         m = (en == 1) & (np.abs(e) > 2)
         if m.sum() > 5:
             agree = np.mean(np.sign(c[m]) == np.sign(e[m]))

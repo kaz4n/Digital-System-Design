@@ -92,8 +92,8 @@ const char DASHBOARD_HTML[] PROGMEM = R"==DASH==(<!doctype html>
     <table>
       <tr><th></th><th>fused</th><th>sensor only</th><th>target</th><th>error</th></tr>
       <tr><td class="roll">roll</td><td id="t-roll"></td><td id="t-accRoll"></td><td id="t-tgtRoll"></td><td id="t-errRoll"></td></tr>
-      <tr><td class="pitch">pitch</td><td id="t-pitch"></td><td id="t-accPitch"></td><td>–</td><td>–</td></tr>
-      <tr><td class="yaw">yaw</td><td id="t-yaw"></td><td id="t-magYaw"></td><td id="t-tgtYaw"></td><td id="t-errYaw"></td></tr>
+      <tr><td class="pitch">pitch</td><td id="t-pitch"></td><td id="t-accPitch"></td><td id="t-tgtPitch"></td><td id="t-errPitch"></td></tr>
+      <tr><td class="yaw">yaw</td><td id="t-yaw"></td><td id="t-magYaw"></td><td>–</td><td>–</td></tr>
     </table>
     <p class="muted" style="font-size:12px;margin:8px 0 0">
       sensor only = accelerometer (roll, pitch) and magnetometer (yaw).
@@ -185,7 +185,7 @@ const char DASHBOARD_HTML[] PROGMEM = R"==DASH==(<!doctype html>
     <p class="muted" style="font-size:12px;margin:0 0 12px">0 … 4095 = 0 … 1 V on the XADC input (16-sample moving average, raw <b id="lightraw">–</b>). Higher = brighter.
       <b id="sun"></b></p>
     <h2>Reaction wheels</h2>
-    <div class="row"><span>A (yaw)</span><div class="bar center"><i id="barA"></i></div><span id="cmdA">–</span></div>
+    <div class="row"><span>A (pitch)</span><div class="bar center"><i id="barA"></i></div><span id="cmdA">–</span></div>
     <div class="row"><span>B (roll)</span><div class="bar center"><i id="barB"></i></div><span id="cmdB">–</span></div>
     <p class="muted" style="font-size:12px;margin:4px 0 0">PWM command −4095 … +4095 · Kp <b id="kp">–</b>/° · Kd <b id="kd">–</b>/(°/s)</p>
   </section>
@@ -216,7 +216,7 @@ function demoFrame() {
   const d = {
     ok: true, age: 0, fps: 50, good: Math.round(t * 50), bad: 0,
     roll, pitch, yaw, accRoll: roll + (Math.random() - .5), accPitch: pitch + (Math.random() - .5),
-    magYaw: yaw + (Math.random() - .5) * 2, tgtRoll: 0, tgtYaw: 0,
+    magYaw: yaw + (Math.random() - .5) * 2, tgtRoll: 0, tgtPitch: 0,
     ax: Math.round(-16384 * Math.sin(p)), ay: Math.round(16384 * Math.cos(p) * Math.sin(r)),
     az: Math.round(16384 * Math.cos(p) * Math.cos(r)),
     gx: Math.round(131 * 17.5 * Math.cos(t * 0.7)), gy: Math.round(131 * 6.75 * Math.cos(t * 0.45 + 1)), gz: 131 * 20,
@@ -267,8 +267,8 @@ function show(d) {
   $('t-roll').textContent = f2(d.roll); $('t-pitch').textContent = f2(d.pitch); $('t-yaw').textContent = f2(d.yaw);
   $('t-accRoll').textContent = f2(d.accRoll); $('t-accPitch').textContent = f2(d.accPitch);
   $('t-magYaw').textContent = d.magOk ? f2(d.magYaw) : 'no mag';
-  $('t-tgtRoll').textContent = f2(d.tgtRoll); $('t-tgtYaw').textContent = f2(d.tgtYaw);
-  $('t-errRoll').textContent = f2(wrap(d.tgtRoll - d.roll)); $('t-errYaw').textContent = f2(wrap(d.tgtYaw - d.yaw));
+  $('t-tgtRoll').textContent = f2(d.tgtRoll); $('t-tgtPitch').textContent = f2(d.tgtPitch);
+  $('t-errRoll').textContent = f2(wrap(d.tgtRoll - d.roll)); $('t-errPitch').textContent = f2(wrap(d.tgtPitch - d.pitch));
 
   for (const k of ['ax', 'ay', 'az']) $(k).textContent = (d[k] / 16384).toFixed(3);
   for (const k of ['gx', 'gy', 'gz']) $(k).textContent = (d[k] / 131).toFixed(1);

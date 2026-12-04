@@ -93,7 +93,7 @@ def architecture():
     d.frame(2.45, 0.75, 6.65, 5.45, "Nexys A7-100T FPGA  ·  one 25 MHz clock, clock enables only", BLUE)
     d.box(2.6, 4.6, 1.85, 0.8, "I²C controller", "sensor_reader, 500 Hz\n390 kHz, NACK → fault", "ours")
     d.box(4.75, 4.6, 1.95, 0.8, "Attitude filter", "CORDIC + complementary\nQ16.16 → Q9.7", "ours")
-    d.box(7.0, 4.6, 1.85, 0.8, "PD controller", "cmd_a (yaw), cmd_b (roll)\nsat. ±4095", "ours")
+    d.box(7.0, 4.6, 1.85, 0.8, "PD controller", "cmd_a (pitch), cmd_b (roll)\nsat. ±4095", "ours")
     d.box(2.6, 2.7, 1.85, 0.8, "XADC sequencer", "VAUX3 + VAUX10\n1 kHz sample_valid", "ours")
     d.box(4.75, 2.7, 1.95, 0.8, "Filter + FSMs", "16-tap moving average\nSUN/ECLIPSE, tilt alarm", "ours")
     d.box(7.0, 3.65, 1.85, 0.62, "Fault monitor", "5 flags → wheels off", "ours")
@@ -196,7 +196,7 @@ def wiring():
     for i, p in enumerate(["A-IA/A-IB ← D9/D8", "B-IA/B-IB ← D4/D5", "VCC ← 5 V module", "GND common"]):
         d.text(8.45, 2.0 - i * 0.33, p, fs=7.8, family="monospace", color=TXT)
     d.box(11.5, 4.6, 1.6, 1.4, "Wi-Fi", "MQTT broker\n(laptop), browser", "ext", fs=8.5)
-    d.box(11.5, 0.6, 1.6, 2.0, "Wheels", "motor A (yaw)\nmotor B (roll)\n5 V module", "ext", fs=8.5)
+    d.box(11.5, 0.6, 1.6, 2.0, "Wheels", "motor A (pitch)\nmotor B (roll)\n5 V module", "ext", fs=8.5)
     d.arrow([(3.1, ys["JA2"]), (4.15, 5.81)], "SDA/SCL", (3.6, 5.9))
     d.arrow([(3.1, ys["XA1"]), (3.55, ys["XA1"]), (3.55, 5.07), (4.15, 5.07)], "VAUX3", (3.62, 4.7), lha="left")
     d.arrow([(3.1, ys["JB1"]), (3.75, ys["JB1"]), (3.75, 3.4), (4.15, 3.4)], "JB1", (3.8, 3.75), lha="left")

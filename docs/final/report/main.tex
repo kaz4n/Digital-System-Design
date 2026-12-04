@@ -215,8 +215,8 @@ computes atan2 with shifts and adds (0.002\textdegree{} accuracy). The PD law
 $\text{cmd} = K_p e - K_d \omega$ takes its gains from the switches, saturates at $\pm4095$ and goes into every frame.
 
 \textbf{Sensor-to-cube axes.} The sensors stand vertically, so gravity is on the sensor $-Y$ axis. The FPGA rotates
-every vector before the filter: $X_b = X_s$, $Y_b = Z_s$, $Z_b = -Y_s$. Turning the cube on the table is then yaw
-(wheel A) and tilting it is roll (wheel B). On the board the roll at rest went from $-84^\circ$ to $13^\circ$ after
+every vector before the filter: $X_b = X_s$, $Y_b = Z_s$, $Z_b = -Y_s$. Tilting the cube forward or back is then pitch
+(wheel A), tilting it sideways is roll (wheel B), and turning it on the table is yaw. On the board the roll at rest went from $-84^\circ$ to $13^\circ$ after
 this change.
 
 % ------------------------------------------------------------------ 6
@@ -310,8 +310,10 @@ magnetic coils (magnetorquers) or thrusters.
 \caption{Wheels and magnetic coils inside a small satellite, one per axis (illustration from the web).}\label{fig:rwsat}\end{minipage}
 \end{figure}
 
-\textbf{In our cube.} Wheel A (axle vertical) controls yaw and wheel B (axle along X) controls roll; we have no third
-wheel for pitch. Our geared DC motors behave like a speed source: the PWM duty sets the wheel speed after a short
+\textbf{In our cube.} The wheels keep the cube level. Wheel A (axle along Y) controls pitch and wheel B (axle along X)
+controls roll; yaw is left free because a level platform does not need a fixed heading. The reference is the attitude
+at the end of the gyro calibration, done with the cube flat on the table, so a tilt in either direction gives a
+command that pushes the cube back to flat. Our geared DC motors behave like a speed source: the PWM duty sets the wheel speed after a short
 lag. A P controller therefore makes the wheel speed follow the angle error, and by the momentum equation the cube
 rate follows the wheel speed, so the cube returns to the target. The motor lag adds an overshoot, and the D term
 ($-K_d\,\omega_b$, from the gyro) removes most of it. Our wheels are small and the cube is held by hand, so on the

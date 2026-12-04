@@ -16,9 +16,9 @@ Every scene shows one of these ideas, live.
 
    | Switch | Position | Meaning |
    |---|---|---|
-   | SW0 | up | wheel A (yaw) on |
+   | SW0 | up | wheel A (pitch) on |
    | SW1 | up | wheel B (roll, the levelling wheel) on |
-   | SW7 | up (SW6..4 down) | Kp = 128 per degree |
+   | SW4 | up (SW7..5 down) | Kp = 16 per degree: wheels stay quiet within ±2.5° of flat |
    | SW11..8 | down | Kd = 0 |
    | SW12 | down | gyro-fault injection off |
    | SW15..13 | down | 7-seg shows roll |
@@ -55,7 +55,7 @@ Speakers: **T** = Tarek, **A** = Abdulaziz, **Y** = Yousef. Say the lines in you
 | 2:10 | A | Tilt the cube past 20°, then back | "A second FSM is the tilt alarm. It turns on above 20° and only clears below 15°, so it does not flicker." | 2nd hysteresis FSM |
 | 2:25 | Y | Press **BTND**, then **BTNL** | "We can inject faults in the link. A corrupted payload and a broken sync byte: the counters go up, the receiver drops those frames and keeps going." | CRC-8, fault injection |
 | 2:45 | A | Flip **SW12** up, wait 2 s, flip it down | "SW12 adds a fake gyro drift. The FPGA compares the filter with the accelerometer, raises ACC DISAGREE and switches the wheels off. When the fault goes away it recovers." | sensor fusion fault detection |
-| 3:05 | T | **Plug in motor power.** Cube flat: wheels quiet. Tilt it sideways (roll) ~15° and hold; then tilt the other way; then twist it on the table (yaw) | "Our own feature: reaction wheels. The cube was calibrated flat, so that is its target. When we tilt it, wheel B spins in the direction that pushes it back to level, the other way when we tilt the other way. Wheel A holds the heading. The PD controller is in the FPGA." | reaction-wheel control |
+| 3:05 | T | **Plug in motor power.** Cube flat: wheels quiet. Tilt it sideways (roll) ~15° and hold, then the other way; then tilt it forward and back (pitch); then put it flat again | "Our own feature: reaction wheels. The cube was calibrated flat, so that is its target. Tilt it sideways and wheel B spins to push it back; tilt it forward and wheel A spins. Flat again: both stop. The PD controller is in the FPGA." | reaction-wheel control |
 | 3:35 | T | Cover the LDR while tilted | "And in eclipse the wheels stop to save power." | policy |
 | 3:45 | Y | Pull the JA1 wire (UART) for a moment | "If the link is lost the ESP32 stops the motors within 0.2 s." | safety watchdog |
 | 3:55 | all | Unplug motor power | "Thank you." | |
@@ -63,8 +63,8 @@ Speakers: **T** = Tarek, **A** = Abdulaziz, **Y** = Yousef. Say the lines in you
 **Notes for the wheels scene**
 - The wheels are small, so they do not lift the cube by themselves. What we show is that each wheel reacts to the
   tilt and spins in the direction that would level the cube (and stops near level). Say it like that.
-- Pitch (tilting forward/back) has no wheel in our cube, so tilt **sideways** for wheel B.
-- If wheel B spins the wrong way (pushes away from level), flip **SW3** and redo the take.
+- Sideways tilt (roll) → wheel B. Forward/back tilt (pitch) → wheel A. Turning on the table (yaw) → nothing.
+- If a wheel spins the wrong way (pushes away from level), flip **SW2** (wheel A) or **SW3** (wheel B) and redo the take.
 - If the wheels never stop near level, the reference was set while tilted: put the cube flat and press **BTNU** again.
 
 ---
