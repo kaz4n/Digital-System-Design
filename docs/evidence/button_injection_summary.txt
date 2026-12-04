@@ -1,1 +1,1 @@
-board injection: FPGA injected 1 CRC fault(s) (BTND) and 1 sync fault(s) (BTNL); ESP32 counted +1 CRC errors, +1 header errors, +2 lost frames, and kept receiving (6002 good frames in the test)
+board injection: FPGA injected 1 CRC fault(s) (BTND) and 1 sync fault(s) (BTNL); ESP32 counted +1 CRC errors, +1 header errors, +2 lost frames, and kept receiving (6004 good frames in the test)

@@ -203,8 +203,9 @@ A step settles in exactly 16 samples (16~ms). For white noise the variance drops
 One two-state module serves twice. SUN/ECLIPSE switches to SUN above 500 and back to ECLIPSE below 250, with a
 100~ms dwell, on the filtered light. The tilt alarm switches on above 20\textdegree{} and off below 15\textdegree.
 The comparisons are strict, so on an integer ramp the switch happens at 501 and 249. In tb\_fsm a single
-comparator toggles 964 times on noisy data and the FSM once. On the board, covering the LDR by hand gave five clean
-transitions with none closer than 0.5~s.
+comparator toggles 964 times on noisy data and the FSM once. On the board, a phone flashlight as the Sun and a cover as the eclipse gave eight clean
+transitions, at 225--242 (ECLIPSE) and 501--510 (SUN), none closer than 0.5~s; a single comparator at 500 would have
+switched 86 times on the same samples.
 \fig[0.9\linewidth]{fsm_hysteresis.png}{tb\_fsm: single comparator against the hysteresis FSM on the same noisy input.}
 \fig[0.85\linewidth]{ldr_cover.png}{Board test: LDR covered by hand, raw and filtered light, SUN/ECLIPSE state.}
 
@@ -407,7 +408,7 @@ UART reliability & $<0.1\%$ loss & frame counter on two receivers, \LossSec~s & 
 End-to-end latency & $<10$~ms & strobe at the IMU sample to ESP32 frame check & median \LatMed~ms, max \LatMax~ms (\LatNN{} frames)\\
 MQTT period & $\le 1$~s & ESP32 publish time and broker receipt time & 15~min: \MqttN{} messages, 0 missing; publish max \MqttPubMax~ms; at the broker mean \MqttMean~ms, 99th percentile 676~ms, 99.94\,\% of gaps $\le 1$~s (\MqttGaps{} Wi-Fi delay of \MqttMax~ms)\\
 CRC-8 & corrupt frame rejected & BTND/BTNL, testbenches, host injector & 19/19 on the board, all scenarios pass\\
-Hysteresis & no chatter & tb\_fsm, LDR cover test & 1 against 964 toggles; 5 clean transitions\\
+Hysteresis & no chatter & tb\_fsm, LDR cover test & 1 against 964 toggles (sim); 8 clean transitions against 86 (board)\\
 DAC waveform & scope evidence & bench scope (TBS1202B), ESP32 ADC at 10~kS/s, XADC loop-back, ILA & PWM 163.8~\textmu s / 6.104~kHz on the scope; filtered Vpp \BurstVpp~mV, period \BurstPer~s\\\bottomrule
 \end{tabularx}\end{table}
 
