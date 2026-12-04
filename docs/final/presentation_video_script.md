@@ -52,21 +52,21 @@ Use the 13-slide CCEN408 deck. Read the quoted lines aloud. The timestamps are s
 
 ### 4:20–4:50 · Slide 10 · Tarek
 
-*From PWM pulses to a triangle wave. Point to the scope capture, then the measurement beside it.*
+*Point to the square pulses on the left, then follow one rise and fall of the triangle on the right.*
 
-> We captured the signal twice. On the left, the FPGA pin switches at 6.104 kilohertz. The controller varies how long each pulse stays high. On the right, the resistor and capacitor smooth those pulses into the commanded triangle. We used the scope for timing and shape, and a separate ADC for amplitude. It measured 676 millivolts peak to peak.
+> On the left, the FPGA pin switches fully on and off. To raise the output voltage, we keep it on for more of each cycle. On the right, a resistor and capacitor smooth those pulses into a triangle. The scope shows its shape, and the ESP32 measured the swing from bottom to top at about 676 millivolts.
 
 ### 4:50–5:22 · Slide 11 · Tarek
 
-*How the cube recognizes eclipse. Point to the scope capture, then the measurement beside it.*
+*Point to the light change on the left, then to the SUN and ECLIPSE steps on the lower trace.*
 
-> Yousef’s light sensor lets us simulate an eclipse with a flashlight and a cover. If we counted every crossing of 500 as a state change, we would count 86 in one minute. Our FPGA uses a moving average, separate entry and exit thresholds, and a short dwell time. It registered eight changes. That gives the wheel controller a stable signal for eclipse shutdown.
+> Watch what happens when we cover Yousef’s light sensor. The voltage drops, but the FPGA waits for the filtered reading to fall below 250 before it calls eclipse. To return to sunlight, the reading has to rise above 500. In one minute the raw signal crossed 500 eighty-six times. The controller changed state just eight times, keeping the wheels from switching on and off with every flicker.
 
 ### 5:22–5:55 · Slide 12 · Tarek
 
-*How a tilt reaches the motor. Point to the scope capture, then the measurement beside it.*
+*Point to the motor pulses on the left. On the right, trace pitch and wheel A first, then roll and wheel B.*
 
-> The scope tells us the motor driver is switching. To check the command direction, we tilted the cube by hand and logged the angle error alongside each command. In this run the derivative gain was zero, so command sign should follow error sign. It did, in every enabled frame on both axes. This bench test checks direction. The curves Yousef showed earlier measure settling in simulation.
+> Here we tilted the cube by hand. The scope on the left shows the motor driver switching at two kilohertz. On the right, a forward tilt changes the pitch command for wheel A. A sideways tilt changes the roll command for wheel B. Across 3,994 enabled frames per axis, every command had the direction we expected to bring the cube back toward level.
 
 ### 5:55–6:35 · Slide 13 · All three
 
